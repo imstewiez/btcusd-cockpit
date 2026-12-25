@@ -1,0 +1,33 @@
+# Dependencies / build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Logs and OS/editor noise
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Local data (SQLite DB, WAL/SHM sidecars)
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# Python sidecar caches (optional local tooling)
+.venv/
+__pycache__/
+*.pyc
+
+# Feed probe evidence is intentionally kept:
+# docs/feeds/*.json

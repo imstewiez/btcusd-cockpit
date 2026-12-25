@@ -1,0 +1,375 @@
+{
+  "probedAt": "2026-12-25T20:39:06.539Z",
+  "ws": [
+    {
+      "name": "binance-market",
+      "url": "wss://fstream.binance.com/market",
+      "open": false,
+      "openMs": null,
+      "closeCode": 1006,
+      "closeReason": "",
+      "error": "WebSocket was closed before the connection was established",
+      "count": 0,
+      "types": {},
+      "samples": [],
+      "sent": [],
+      "elapsedMs": 10983
+    },
+    {
+      "name": "binance-public-depth20",
+      "url": "wss://fstream.binance.com/public",
+      "open": false,
+      "openMs": null,
+      "closeCode": 1006,
+      "closeReason": "",
+      "error": "WebSocket was closed before the connection was established",
+      "count": 0,
+      "types": {},
+      "samples": [],
+      "sent": [],
+      "elapsedMs": 11212
+    },
+    {
+      "name": "binance-public-depth-diff",
+      "url": "wss://fstream.binance.com/public",
+      "open": false,
+      "openMs": null,
+      "closeCode": 1006,
+      "closeReason": "",
+      "error": "WebSocket was closed before the connection was established",
+      "count": 0,
+      "types": {},
+      "samples": [],
+      "sent": [],
+      "elapsedMs": 11208
+    },
+    {
+      "name": "bybit-linear",
+      "url": "wss://stream.bybit.com/v5/public/linear",
+      "open": true,
+      "openMs": 7174,
+      "closeCode": 1000,
+      "closeReason": "",
+      "error": null,
+      "count": 60,
+      "types": {
+        "topic:tickers.BTCUSDT:snapshot": 1,
+        "topic:tickers.BTCUSDT:delta": 58,
+        "op:subscribe": 1
+      },
+      "samples": [
+        {
+          "kind": "topic:tickers.BTCUSDT:snapshot",
+          "text": "{\"topic\":\"tickers.BTCUSDT\",\"type\":\"snapshot\",\"data\":{\"symbol\":\"BTCUSDT\",\"tickDirection\":\"ZeroMinusTick\",\"price24hPcnt\":\"0.02117\",\"lastPrice\":\"49359.50\",\"prevPrice24h\":\"48336.20\",\"highPrice24h\":\"50680.00\",\"lowPrice24h\":\"48313.00\",\"prevPrice1h\":\"49463.00\",\"markPrice\":\"49361.66\",\"indexPrice\":\"49383.44\",\"openInterest\":\"71119.941\",\"openInterestValue\":\"3510598346.86\",\"turnover24h\":\"4586625560.7819\",\"volume24h\":\"92442.1230\",\"fundingIntervalHour\":\"8\",\"fundingCap\":\"0.00333\",\"singleOpenInterest\":\"35559.971\",\"singleOpenInterestValue\":\"1755299198.11\",\"nextFundingTime\":\"1798243200000\",\"fundingRate\":\"0.0000081\",\"bid1Price\":\"49359.40\",\"bid1Size\":\"3.115\",\"ask1Price\":\"49359.50\",\"ask1Size\":\"2.033\",\"preOpenPrice\":\"\",\"preQty\":\"\",\"curPreListingPhase\":\"\"},\"cs\":880373508852,\"ts\":1798231137144}"
+        },
+        {
+          "kind": "topic:tickers.BTCUSDT:delta",
+          "text": "{\"topic\":\"tickers.BTCUSDT\",\"type\":\"delta\",\"data\":{\"symbol\":\"BTCUSDT\",\"bid1Price\":\"49359.40\",\"bid1Size\":\"3.124\"},\"cs\":880373509251,\"ts\":1798231137244}"
+        },
+        {
+          "kind": "topic:tickers.BTCUSDT:delta",
+          "text": "{\"topic\":\"tickers.BTCUSDT\",\"type\":\"delta\",\"data\":{\"symbol\":\"BTCUSDT\",\"bid1Price\":\"49359.40\",\"bid1Size\":\"3.155\"},\"cs\":880373509669,\"ts\":1798231137344}"
+        },
+        {
+          "kind": "op:subscribe",
+          "text": "{\"success\":true,\"ret_msg\":\"\",\"conn_id\":\"dcl1q2osrc9a5gse9l50-1dgmy\",\"req_id\":\"\",\"op\":\"subscribe\"}"
+        }
+      ],
+      "sent": [
+        {
+          "op": "subscribe",
+          "args": [
+            "tickers.BTCUSDT",
+            "allLiquidation.BTCUSDT"
+          ]
+        }
+      ],
+      "elapsedMs": 14138
+    },
+    {
+      "name": "coinbase-advanced",
+      "url": "wss://advanced-trade-ws.coinbase.com",
+      "open": true,
+      "openMs": 6815,
+      "closeCode": null,
+      "closeReason": null,
+      "error": null,
+      "count": 60,
+      "types": {
+        "channel:subscriptions": 3,
+        "channel:ticker": 30,
+        "channel:market_trades": 20,
+        "channel:heartbeats": 7
+      },
+      "samples": [
+        {
+          "kind": "channel:subscriptions",
+          "text": "{\"channel\":\"subscriptions\",\"timestamp\":\"2026-12-25T20:38:57.916817567Z\",\"sequence_num\":0,\"events\":[{\"subscriptions\":{\"heartbeats\":[\"heartbeats\"]}}]}"
+        },
+        {
+          "kind": "channel:ticker",
+          "text": "{\"channel\":\"ticker\",\"timestamp\":\"2026-12-25T20:38:57.94957182Z\",\"sequence_num\":1,\"events\":[{\"type\":\"snapshot\",\"tickers\":[{\"type\":\"ticker\",\"product_id\":\"BTC-USD\",\"price\":\"49350.04\",\"volume_24_h\":\"10298.11943764\",\"low_24_h\":\"48330.73\",\"high_24_h\":\"50681.33\",\"low_52_w\":\"40787.96\",\"high_52_w\":\"97963.62\",\"price_percent_chg_24_h\":\"1.99528238616271\",\"best_bid\":\"49349.99\",\"best_ask\":\"49350.02\",\"best_bid_quantity\":\"0.10157384\",\"best_ask_quantity\":\"0.18509587\"}]}]}"
+        },
+        {
+          "kind": "channel:subscriptions",
+          "text": "{\"channel\":\"subscriptions\",\"timestamp\":\"2026-12-25T20:38:57.949596841Z\",\"sequence_num\":2,\"events\":[{\"subscriptions\":{\"heartbeats\":[\"heartbeats\"],\"ticker\":[\"BTC-USD\"]}}]}"
+        },
+        {
+          "kind": "channel:market_trades",
+          "text": "{\"channel\":\"market_trades\",\"timestamp\":\"2026-12-25T20:38:57.949745892Z\",\"sequence_num\":3,\"events\":[{\"type\":\"snapshot\",\"trades\":[{\"product_id\":\"BTC-USD\",\"trade_id\":\"1201919234\",\"price\":\"49350.04\",\"size\":\"0.00032688\",\"time\":\"2026-12-25T20:38:57.588759Z\",\"side\":\"SELL\"},{\"product_id\":\"BTC-USD\",\"trade_id\":\"1201919233\",\"price\":\"49350.04\",\"size\":\"0.00048059\",\"time\":\"2026-12-25T20:38:57.353717Z\",\"side\":\"SELL\"},{\"product_id\":\"BTC-USD\",\"trade_id\":\"1201919232\",\"price\":\"49349.99\",\"size\":\"0.00000004\",\"time\":\"2026-12-25T20:38:57.24244Z\",\"side\":\"BUY\"},{\"product_id\":\"BTC-USD\",\"trade_id\":\"1201919231\",\"price\":\"49349.99\",\"size\":\"0.00000004\",\"time\":\"2026-12-25T20:38:56.000515Z\",\"side\":\"BUY\"},{\"product_id\":\"BTC-USD\",\"trade_id\":\"1201919230\",\"price\":\"49350\",\"size\":\"0.00049236\",\"time\":\"2026-12-25T20:38:55.08089Z\",\"side\":\"SELL\"},{\"product_id\":\"BTC-USD\",\"trade_id\":\"1201919229\",\"price\":\"49350\",\"size\":\"0.0000004\",\"time\":\"2026-12-25T20:38:55.063642Z\",\"side\":\"SELL\"},{\"product_id\":\"BTC-USD\",\"trade_id\":\"1201919228\",\"price\":\"49351.48\",\"size\":\"0.09120658\",\"time\":\"2026-12-25T20:38:55.050488Z\",\"side\":\"SELL\"},{\"product_id\":\"BTC-USD\",\"trade_id\":\"1201919227\",\"price\":\"49350.85\",\"size\":\"0.00020363\",\"time\":\"2026-12-25T20:38:55.050488Z\",\"side\":\"SELL\"},{\"product_id\":\"BTC-USD\",\"trade_id\":\"1201919226\",\"price\":\"49350.85\",\"size\":\"0.00020363\",\"time\":\"2026-12-25T20:38:55.050488Z\",\"side\":\"SELL\"},{\"product_id\":\"BTC-USD\",\"trade_id\":\"1201919225\",\"price\":\"49350.04\",\"size\":\"0.20959403\",\"time\":\"2026-12-25T20:38:55.050488Z\",\"side\":\"SELL\"},{\"product_id\":\"BTC-USD\",\"trade_id\":\"1201919224\",\"price\":\"49350\",\"size\":\"0.00051955\",\"time\":\"2026-12-25T20:38:55.050488Z\",\"side\":\"SELL\"},{\"product_id\":\"BTC-USD\",\"trade_id\":\"1201919223\",\"price\":\"49350\",\"size\":\"0.00020669\",\"time\":\"2026-12-25T20:38:55.050488Z\",\"side\":\"SELL\"},{\"product_id\":\"BTC-USD\",\"trade_id\":\"1201919222\",\"price\":\"49350\",\"size\":\"0.00042177\",\"time\":\"2026-12-25T20:38:55.050488Z\",\"side\":\"SELL\"},{\"product_id\":\"BTC-USD\",\"trade_id\":\"1201919221\",\"price\":\"49350\",\"size\":\"0.00019676\",\"time\":\"2026-12-25T20:38:55.050488Z\",\"side\":\"SELL\"},{\"product_id\":\"BTC-USD\",\"trade_id\":\"1201919220\",\"price\":\"49350\",\"size\":\"0.03884991\",\"time\":\"2026-12-25T20:38:55.050488Z\",\"side\":\"SELL\"},{\"product_id\":\"BTC-USD\",\"trade_id\":\"1201919219\",\"price\":\"49349.99\",\"size\":\"0.00000002\",\"time\":\"2026-12-25T20:38:54.988127Z\",\"side\":\"BUY\"},{\"product_id\":\"BTC-USD\",\"trade_id\":\"1201919218\",\"price\":\"49349.99\",\"size\":\"0.00000042\",\"time\":\"2026-12-25T20:38:54.830409Z\",\"side\":\"BUY\"},{\"product_id\":\"BTC-USD\",\"trade_id\":\"1"
+        },
+        {
+          "kind": "channel:ticker",
+          "text": "{\"channel\":\"ticker\",\"timestamp\":\"2026-12-25T20:38:58.134107884Z\",\"sequence_num\":5,\"events\":[{\"type\":\"update\",\"tickers\":[{\"type\":\"ticker\",\"product_id\":\"BTC-USD\",\"price\":\"49350.04\",\"volume_24_h\":\"10298.11943764\",\"low_24_h\":\"48330.73\",\"high_24_h\":\"50681.33\",\"low_52_w\":\"40787.96\",\"high_52_w\":\"97963.62\",\"price_percent_chg_24_h\":\"1.99528238616271\",\"best_bid\":\"49349.99\",\"best_ask\":\"49350.02\",\"best_bid_quantity\":\"0.10157384\",\"best_ask_quantity\":\"0.18530256\"}]}]}"
+        }
+      ],
+      "sent": [
+        {
+          "type": "subscribe",
+          "product_ids": [
+            "BTC-USD"
+          ],
+          "channel": "heartbeats"
+        },
+        {
+          "type": "subscribe",
+          "product_ids": [
+            "BTC-USD"
+          ],
+          "channel": "ticker"
+        },
+        {
+          "type": "subscribe",
+          "product_ids": [
+            "BTC-USD"
+          ],
+          "channel": "market_trades"
+        }
+      ],
+      "elapsedMs": 15409
+    },
+    {
+      "name": "coinbase-exchange",
+      "url": "wss://ws-feed.exchange.coinbase.com",
+      "open": true,
+      "openMs": 6973,
+      "closeCode": null,
+      "closeReason": null,
+      "error": null,
+      "count": 102,
+      "types": {
+        "type,channels": 1,
+        "type,sequence,product_id": 47,
+        "type,trade_id,maker_order_id": 47,
+        "type,last_trade_id,product_id": 7
+      },
+      "samples": [
+        {
+          "kind": "type,channels",
+          "text": "{\"type\":\"subscriptions\",\"channels\":[{\"name\":\"ticker\",\"product_ids\":[\"BTC-USD\"],\"account_ids\":null},{\"name\":\"matches\",\"product_ids\":[\"BTC-USD\"],\"account_ids\":null},{\"name\":\"heartbeat\",\"product_ids\":[\"BTC-USD\"],\"account_ids\":null}]}"
+        },
+        {
+          "kind": "type,sequence,product_id",
+          "text": "{\"type\":\"ticker\",\"sequence\":142679992328,\"product_id\":\"BTC-USD\",\"price\":\"49350.04\",\"open_24h\":\"48566.75\",\"volume_24h\":\"10162.53411210\",\"low_24h\":\"48383.25\",\"high_24h\":\"50681.33\",\"volume_30d\":\"581469.80326348\",\"best_bid\":\"49349.99\",\"best_bid_size\":\"0.10157384\",\"best_ask\":\"49350.04\",\"best_ask_size\":\"0.20878656\",\"side\":\"buy\",\"time\":\"2026-12-25T20:38:57.588759Z\",\"trade_id\":1201919234,\"last_size\":\"0.00032688\"}"
+        },
+        {
+          "kind": "type,trade_id,maker_order_id",
+          "text": "{\"type\":\"last_match\",\"trade_id\":1201919234,\"maker_order_id\":\"22284e29-eeec-45ff-b075-0f57d101b88f\",\"taker_order_id\":\"329f6a17-d73c-442e-8f8c-f580be879780\",\"side\":\"sell\",\"size\":\"0.00032688\",\"price\":\"49350.04\",\"product_id\":\"BTC-USD\",\"sequence\":142679992328,\"time\":\"2026-12-25T20:38:57.588759Z\"}"
+        },
+        {
+          "kind": "type,trade_id,maker_order_id",
+          "text": "{\"type\":\"match\",\"trade_id\":1201919235,\"maker_order_id\":\"2e8b5c87-8d83-4ca3-a2f7-68aa93e688d0\",\"taker_order_id\":\"062bd02f-3dba-43f2-80ff-ba3fe25efc9c\",\"side\":\"buy\",\"size\":\"0.00000003\",\"price\":\"49349.99\",\"product_id\":\"BTC-USD\",\"sequence\":142679992662,\"time\":\"2026-12-25T20:38:58.298933Z\"}"
+        },
+        {
+          "kind": "type,sequence,product_id",
+          "text": "{\"type\":\"ticker\",\"sequence\":142679992662,\"product_id\":\"BTC-USD\",\"price\":\"49349.99\",\"open_24h\":\"48566.75\",\"volume_24h\":\"10162.53411213\",\"low_24h\":\"48383.25\",\"high_24h\":\"50681.33\",\"volume_30d\":\"581469.80326351\",\"best_bid\":\"49349.99\",\"best_bid_size\":\"0.10157381\",\"best_ask\":\"49350.00\",\"best_ask_size\":\"0.04230000\",\"side\":\"sell\",\"time\":\"2026-12-25T20:38:58.298933Z\",\"trade_id\":1201919235,\"last_size\":\"0.00000003\"}"
+        }
+      ],
+      "sent": [
+        {
+          "type": "subscribe",
+          "product_ids": [
+            "BTC-USD"
+          ],
+          "channels": [
+            "ticker",
+            "matches",
+            "heartbeat"
+          ]
+        }
+      ],
+      "elapsedMs": 15403
+    },
+    {
+      "name": "deribit-dvol",
+      "url": "wss://www.deribit.com/ws/api/v2",
+      "open": true,
+      "openMs": 6683,
+      "closeCode": null,
+      "closeReason": null,
+      "error": null,
+      "count": 10,
+      "types": {
+        "result": 1,
+        "method:subscription": 9
+      },
+      "samples": [
+        {
+          "kind": "result",
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":[\"deribit_volatility_index.btc_usd\"],\"usIn\":1798231137776621,\"usOut\":1798231137777067,\"usDiff\":446,\"testnet\":false}"
+        },
+        {
+          "kind": "method:subscription",
+          "text": "{\"jsonrpc\":\"2.0\",\"method\":\"subscription\",\"params\":{\"channel\":\"deribit_volatility_index.btc_usd\",\"data\":{\"timestamp\":1798231136997,\"index_name\":\"btc_usd\",\"volatility\":60.57}}}"
+        },
+        {
+          "kind": "method:subscription",
+          "text": "{\"jsonrpc\":\"2.0\",\"method\":\"subscription\",\"params\":{\"channel\":\"deribit_volatility_index.btc_usd\",\"data\":{\"timestamp\":1798231137999,\"index_name\":\"btc_usd\",\"volatility\":60.57}}}"
+        }
+      ],
+      "sent": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "public/subscribe",
+          "params": {
+            "channels": [
+              "deribit_volatility_index.btc_usd"
+            ]
+          }
+        }
+      ],
+      "elapsedMs": 15396
+    },
+    {
+      "name": "deribit-est-exp",
+      "url": "wss://www.deribit.com/ws/api/v2",
+      "open": true,
+      "openMs": 6461,
+      "closeCode": null,
+      "closeReason": null,
+      "error": null,
+      "count": 3,
+      "types": {
+        "result": 1,
+        "method:subscription": 2
+      },
+      "samples": [
+        {
+          "kind": "result",
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":[\"estimated_expiration_price.btc_usd\"],\"usIn\":1798231137777131,\"usOut\":1798231137777801,\"usDiff\":670,\"testnet\":false}"
+        },
+        {
+          "kind": "method:subscription",
+          "text": "{\"jsonrpc\":\"2.0\",\"method\":\"subscription\",\"params\":{\"channel\":\"estimated_expiration_price.btc_usd\",\"data\":{\"seconds\":40860,\"timestamp\":1798231140045,\"price\":49352.78,\"is_estimated\":false}}}"
+        },
+        {
+          "kind": "method:subscription",
+          "text": "{\"jsonrpc\":\"2.0\",\"method\":\"subscription\",\"params\":{\"channel\":\"estimated_expiration_price.btc_usd\",\"data\":{\"seconds\":40856,\"timestamp\":1798231144034,\"price\":49353.66,\"is_estimated\":false}}}"
+        }
+      ],
+      "sent": [
+        {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "public/subscribe",
+          "params": {
+            "channels": [
+              "estimated_expiration_price.btc_usd"
+            ]
+          }
+        }
+      ],
+      "elapsedMs": 15169
+    }
+  ],
+  "rest": [
+    {
+      "name": "coinbase-candles",
+      "url": "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=300&start=2026-12-25T12%3A38%3A50.692Z&end=2026-12-25T20%3A38%3A50.692Z",
+      "status": 200,
+      "elapsedMs": 6223,
+      "length": 5763,
+      "summary": {
+        "isArray": true,
+        "len": 96,
+        "first": [
+          1798230900,
+          49244.46,
+          49351.86,
+          49244.46,
+          49350.04,
+          10.79041458
+        ]
+      },
+      "sample": "[[1798230900,49244.46,49351.86,49244.46,49350.04,10.79041458],[1798230600,49240.83,49342.18,49341.11,49244.46,27.29068173],[1798230300,49316.32,49399.86,49368.24,49340.11,14.30431644],[1798230000,49287.48,49388.36,49304.62,49368.25,17.14308163],[1798229700,49250,49340.42,49327.62,49304.63,25.13270248],[1798229400,49311.03,49433.39,49433.38,49327.61,11.90091367],[1798229100,49417.95,49455.3,49434.15,49433.38,9.46459163],[1798228800,49422.88,49465.4,49424.66,49434.15,10.97041256],[1798228500,49412.57,49442.27,49427.42,49424.65,9.747718],[1798228200,49427.42,49469.07,49454.77,49427.43,8.64178429],[1798227900,49400.69,49457.41,49424.04,49454.78,13.2875808],[1798227600,49402.48,49448.1,49426.96,49424.05,14.45637361],[1798227300,49414.66,49481.73,49465.16,49426.96,8.03103504],[1798227000,49374.84,49509.82,49376.09,49465.05,18.95576897],[1798226700,49371.25,49401.75,49390.64,49376.1,10.47653188],[1798226400,49344.4,49414.81,49369.87,49390.63,19.49189713],[1798226100,49359,49420.86,49374.51,49369.98,21.41231194],[1798225800,49326.03,49426.58,49410.83,49374.51,20.96940909],[1798225500,49400,49437.93,49437.93,49410.84,17.98594054],[1798225200,49425.28,49459.84,49459.84,49437.93,11.08426915],[1798224900,49418.53,49468.58,49457.78,49459.85,26.54710074],[1798224600,49407.86,49467.42,49422.06,49457.77,9.41882431],[1798224300,49412.37,49464.05,49444.95,49422.05,20.8918584],[1798224000,49407.96,49459.24,49409.16,49444.77,11.32382397],[1798223700,49408.95,49472.47,49465.59,49409.16,8.2569299],[1798223400,49423.01,49478.44,49441.47,49465.59,10.8148635],[1798223100,49428.34,49501.86,49482.82,49442.72,13.7559089],[1798222800,49422.71,49484.67,49484.28,49482.83,18.53238967],[1798222500,49362.58,49504.86,49362.61,49484.28,15.85120765],[1798222200,49322.11,49390.86,49374.8,49363.71,30.6704103"
+    },
+    {
+      "name": "binance-klines",
+      "url": "https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=5m&limit=2",
+      "status": 200,
+      "elapsedMs": 1167,
+      "length": 274,
+      "summary": {
+        "isArray": true,
+        "len": 2,
+        "first": [
+          1798230600000,
+          "49342.50",
+          "49345.50",
+          "49240.80",
+          "49247.30",
+          "437.471",
+          1798230899999,
+          "21558697.11310",
+          11452,
+          "162.851",
+          "8024977.69940",
+          "0"
+        ]
+      },
+      "sample": "[[1798230600000,\"49342.50\",\"49345.50\",\"49240.80\",\"49247.30\",\"437.471\",1798230899999,\"21558697.11310\",11452,\"162.851\",\"8024977.69940\",\"0\"],[1798230900000,\"49247.30\",\"49364.40\",\"49247.30\",\"49357.40\",\"266.521\",1798231199999,\"13143662.03570\",7387,\"197.147\",\"9721783.22050\",\"0\"]]"
+    },
+    {
+      "name": "deribit-dvol-history",
+      "url": "https://www.deribit.com/api/v2/public/get_volatility_index_data?currency=BTC&start_timestamp=1798144730692&end_timestamp=1798231130692&resolution=3600",
+      "status": 200,
+      "elapsedMs": 1036,
+      "length": 1128,
+      "summary": {
+        "hasResult": true,
+        "continuation": null,
+        "points": 25,
+        "first": [
+          1798142400000,
+          65.21,
+          65.24,
+          64.15,
+          64.15
+        ],
+        "last": [
+          1798228800000,
+          60.33,
+          60.68,
+          60.19,
+          60.59
+        ]
+      },
+      "sample": "{\"jsonrpc\":\"2.0\",\"result\":{\"data\":[[1798142400000,65.21,65.24,64.15,64.15],[1798146000000,64.15,64.29,63.99,63.99],[1798149600000,63.99,63.99,63.13,63.27],[1798153200000,63.27,63.28,62.92,63.02],[1798156800000,63.02,63.17,62.89,62.89],[1798160400000,62.89,63.12,62.78,62.81],[1798164000000,62.81,62.92,62.62,62.92],[1798167600000,62.92,63.22,62.92,63.22],[1798171200000,63.22,63.47,63.21,63.42],[1798174800000,63.42,63.68,63.27,63.58],[1798178400000,63.58,63.65,63.48,63.5],[1798182000000,63.5,63.68,63.0,63.15],[1798185600000,63.15,63.19,61.08,61.24],[1798189200000,61.24,61.38,60.96,61.26],[1798192800000,61.26,61.26,60.89,61.2],[1798196400000,61.2,61.3,60.93,60.93],[1798200000000,60.93,60.95,60.26,60.95],[1798203600000,60.95,62.68,59.37,60.05],[1798207200000,60.05,60.85,60.05,60.85],[1798210800000,60.85,62.26,60.85,61.07],[1798214400000,61.07,62.44,61.03,61.23],[1798218000000,61.23,61.71,60.62,60.83],[1798221600000,60.83,60.83,60.32,60.53],[1798225200000,60.53,60.6,60.2,60.33],[1798228800000,60.33,60.68,60.19,60.59]],\"continuation\":null},\"usIn\":1798231137713842,\"usOut\":1798231137714868,\"usDiff\":1026,\"testnet\":false}"
+    },
+    {
+      "name": "deribit-dvol-index",
+      "url": "https://www.deribit.com/api/v2/public/get_index_price?index_name=btcdvol_usdc",
+      "status": 200,
+      "elapsedMs": 1035,
+      "length": 159,
+      "summary": {
+        "result": {
+          "estimated_delivery_price": 60.57,
+          "index_price": 60.57
+        }
+      },
+      "sample": "{\"jsonrpc\":\"2.0\",\"result\":{\"estimated_delivery_price\":60.57,\"index_price\":60.57},\"usIn\":1798231137729506,\"usOut\":1798231137729774,\"usDiff\":268,\"testnet\":false}"
+    }
+  ]
+}

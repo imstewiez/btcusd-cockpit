@@ -1,0 +1,96 @@
+import {
+  parseBinanceAggTrade,
+  parseBinanceForceOrder,
+  parseBinanceMarkPrice,
+  parseJson,
+} from "../normalize/parsers";
+import type { BinanceAggTrade, BinanceMarkPrice } from "../normalize/parsers";
+import type { Liquidation } from "../../../shared/types";
+import type { Logger } from "../logger";
+import type { HealthRegistry } from "../state/health";
+import { ReconnectingWs } from "../ws-client";
+
+export interface BinanceFeedOptions {
+  url: string;
+  symbol: string;
+  symbolLower: string;
+  logger: Logger;
+  health: HealthRegistry;
+  onAggTrade: (trade: BinanceAggTrade) => void;
+  onMark: (mark: BinanceMarkPrice) => void;
+  onLiquidation: (liq: Liquidation) => void;
+}
+
+const SOURCES = ["binance", "binance_liq"];
+
+/**
+ * Binance USD-M futures market feed on the 2026 routed endpoint
+ * (/market/stream with subscribe messages). Channels: markPrice@1s, aggTrade
+ * and !forceOrder@arr (filtered to BTCUSDT). Rotates every 24h.
+ */
+export class BinanceFeed {
+  private ws: ReconnectingWs;
+
+  constructor(private readonly opts: BinanceFeedOptions) {
+    const { logger, health } = opts;
+    this.ws = new ReconnectingWs({
+      name: "binance-usdm",
+      url: opts.url,
+      logger,
+      handshakeTimeoutMs: 15_000,
+      rotationMs: 24 * 3_600_000,
+      onOpen: (ws) => {
+        health.setOpen("binance");
+        health.setOpen("binance_liq");
+        ws.send(
+          JSON.stringify({
+            method: "SUBSCRIBE",
+            params: [`${opts.symbolLower}@markPrice@1s`, `${opts.symbolLower}@aggTrade`, "!forceOrder@arr"],
+            id: 1,
+          }),
+        );
+      },
+      onMessage: (raw) => this.handle(raw),
+      onClose: (_code, detail) => health.setReconnecting(SOURCES, detail),
+      onReconnecting: ({ detail }) => health.setReconnecting(SOURCES, detail),
+    });
+  }
+
+  start(): void {
+    this.ws.start();
+  }
+
+  stop(): void {
+    this.ws.stop();
+  }
+
+  private handle(raw: string): void {
+    const msg = parseJson(raw);
+    if (typeof msg !== "object" || msg === null) return;
+    const now = Date.now();
+    const { health } = this.opts;
+    if ("error" in msg) {
+      this.opts.logger.warn(`binance error frame: ${JSON.stringify((msg as { error: unknown }).error)}`);
+      return;
+    }
+    // Combined stream frames wrap payloads in { stream, data }.
+    const data = (msg as { data?: unknown }).data;
+    const event = typeof data === "object" && data !== null ? (data as { e?: unknown }).e : undefined;
+    if (event === "aggTrade") {
+      const trade = parseBinanceAggTrade(msg, this.opts.symbol);
+      if (!trade) return;
+      health.beat("binance", { receivedAt: now, latencyMs: Math.min(60_000, Math.max(0, now - trade.ts)) });
+      this.opts.onAggTrade(trade);
+    } else if (event === "markPriceUpdate") {
+      const mark = parseBinanceMarkPrice(msg, this.opts.symbol);
+      if (!mark) return;
+      health.beat("binance", { receivedAt: now, latencyMs: Math.min(60_000, Math.max(0, now - mark.ts)) });
+      this.opts.onMark(mark);
+    } else if (event === "forceOrder") {
+      const liq = parseBinanceForceOrder(msg, this.opts.symbol);
+      if (!liq) return;
+      health.beat("binance_liq", { receivedAt: now });
+      this.opts.onLiquidation(liq);
+    }
+  }
+}

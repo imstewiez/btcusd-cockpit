@@ -1,0 +1,61 @@
+{
+  "probedAt": "2026-12-25T20:48:08.717Z",
+  "bybit": {
+    "name": "bybit-liquidation-trades",
+    "url": "wss://stream.bybit.com/v5/public/linear",
+    "open": true,
+    "openMs": 871,
+    "count": 535,
+    "kinds": {
+      "tickers.BTCUSDT:snapshot": 1,
+      "tickers.BTCUSDT:delta": 431,
+      "success,ret_msg": 1,
+      "publicTrade.BTCUSDT:snapshot": 102
+    },
+    "samples": {
+      "tickers.BTCUSDT:snapshot": [
+        "{\"topic\":\"tickers.BTCUSDT\",\"type\":\"snapshot\",\"data\":{\"symbol\":\"BTCUSDT\",\"tickDirection\":\"ZeroPlusTick\",\"price24hPcnt\":\"0.020536\",\"lastPrice\":\"49366.00\",\"prevPrice24h\":\"48372.60\",\"highPrice24h\":\"50680.00\",\"lowPrice24h\":\"48333.70\",\"prevPrice1h\":\"49429.50\",\"markPrice\":\"49365.68\",\"indexPrice\":\"49390.00\",\"openInterest\":\"71086.844\",\"openInterestValue\":\"3509250393.11\",\"turnover24h\":\"4577828706.5936\",\"volume24h\":\"92257.1200\",\"fundingIntervalHour\":\"8\",\"fundingCap\":\"0.00333\",\"singleOpenInterest\":\"35543.422\",\"singleOpenInterestValue\":\"1754625196.56\",\"nextFundingTime\":\"1798243200000\",\"fundingRate\":\"0.00000957\",\"bid1Price\":\"49366.00\",\"bid1Size\":\"5.590\",\"ask1Price\":\"49366.10\",\"ask1Size\":\"3.757\",\"preOpenPrice\":\"\",\"preQty\":\"\",\"curPreListingPhase\":\"\"},\"cs\":880376700016,\"ts\":1798231643144}"
+      ],
+      "tickers.BTCUSDT:delta": [
+        "{\"topic\":\"tickers.BTCUSDT\",\"type\":\"delta\",\"data\":{\"symbol\":\"BTCUSDT\",\"bid1Price\":\"49366.00\",\"bid1Size\":\"5.273\"},\"cs\":880376700348,\"ts\":1798231643244}",
+        "{\"topic\":\"tickers.BTCUSDT\",\"type\":\"delta\",\"data\":{\"symbol\":\"BTCUSDT\",\"indexPrice\":\"49390.02\",\"bid1Price\":\"49366.00\",\"bid1Size\":\"5.276\"},\"cs\":880376700679,\"ts\":1798231643344}",
+        "{\"topic\":\"tickers.BTCUSDT\",\"type\":\"delta\",\"data\":{\"symbol\":\"BTCUSDT\",\"bid1Price\":\"49366.00\",\"bid1Size\":\"5.287\"},\"cs\":880376701014,\"ts\":1798231643444}"
+      ],
+      "success,ret_msg": [
+        "{\"success\":true,\"ret_msg\":\"\",\"conn_id\":\"dcl1qmv5n7ttt8evk0qg-1njyo\",\"req_id\":\"\",\"op\":\"subscribe\"}"
+      ],
+      "publicTrade.BTCUSDT:snapshot": [
+        "{\"topic\":\"publicTrade.BTCUSDT\",\"type\":\"snapshot\",\"ts\":1798231644296,\"data\":[{\"T\":1798231644294,\"s\":\"BTCUSDT\",\"S\":\"Buy\",\"v\":\"0.001\",\"p\":\"49366.10\",\"L\":\"PlusTick\",\"i\":\"b069a850-c822-57a7-b708-07403f605f3f\",\"BT\":false,\"RPI\":false,\"seq\":880376704144},{\"T\":1798231644294,\"s\":\"BTCUSDT\",\"S\":\"Buy\",\"v\":\"0.001\",\"p\":\"49366.10\",\"L\":\"ZeroPlusTick\",\"i\":\"194f1de0-d88d-5560-b428-a4637a7541ba\",\"BT\":false,\"RPI\":false,\"seq\":880376704144},{\"T\":1798231644294,\"s\":\"BTCUSDT\",\"S\":\"Buy\",\"v\":\"0.001\",\"p\":\"49366.10\",\"L\":\"ZeroPlusTick\",\"i\":\"758564f4-d9ec-5fd0-8843-39dc1c41d5ad\",\"BT\":false,\"RPI\":false,\"seq\":880376704144},{\"T\":1798231644294,\"s\":\"BTCUSDT\",\"S\":\"Buy\",\"v\":\"0.001\",\"p\":\"49366.10\",\"L\":\"ZeroPlusTick\",\"i\":\"45947c35-cd5d-5e61-aeba-288663fb88ff\",\"BT\":false,\"RPI\":false,\"seq\":880376704144},{\"T\":1798231644294,\"s\":\"BTCUSDT\",\"S\":\"Buy\",\"v\":\"0.003\",\"p\":\"49366.10\",\"L\":\"ZeroPlusTick\",\"i\":\"162705ce-6d07-526b-af72-49a916dac0",
+        "{\"topic\":\"publicTrade.BTCUSDT\",\"type\":\"snapshot\",\"ts\":1798231644301,\"data\":[{\"T\":1798231644299,\"s\":\"BTCUSDT\",\"S\":\"Buy\",\"v\":\"0.001\",\"p\":\"49366.40\",\"L\":\"PlusTick\",\"i\":\"f6009f34-cd61-572d-a31c-4527d4c61600\",\"BT\":false,\"RPI\":false,\"seq\":880376704694},{\"T\":1798231644299,\"s\":\"BTCUSDT\",\"S\":\"Buy\",\"v\":\"0.001\",\"p\":\"49366.40\",\"L\":\"ZeroPlusTick\",\"i\":\"2ec3a18c-82af-591c-b048-6c7f26d82ac8\",\"BT\":false,\"RPI\":false,\"seq\":880376704694},{\"T\":1798231644299,\"s\":\"BTCUSDT\",\"S\":\"Buy\",\"v\":\"0.001\",\"p\":\"49366.50\",\"L\":\"PlusTick\",\"i\":\"745343d1-016c-53db-b2f6-5093c734514b\",\"BT\":false,\"RPI\":false,\"seq\":880376704694}]}",
+        "{\"topic\":\"publicTrade.BTCUSDT\",\"type\":\"snapshot\",\"ts\":1798231644304,\"data\":[{\"T\":1798231644302,\"s\":\"BTCUSDT\",\"S\":\"Buy\",\"v\":\"0.001\",\"p\":\"49367.10\",\"L\":\"PlusTick\",\"i\":\"28d0eda8-d2d6-5689-bfd9-c4c95526de6d\",\"BT\":false,\"RPI\":false,\"seq\":880376705051},{\"T\":1798231644302,\"s\":\"BTCUSDT\",\"S\":\"Buy\",\"v\":\"0.001\",\"p\":\"49367.10\",\"L\":\"ZeroPlusTick\",\"i\":\"ac7c1d2f-ba58-5db1-b237-779e7ef8bf48\",\"BT\":false,\"RPI\":false,\"seq\":880376705051},{\"T\":1798231644302,\"s\":\"BTCUSDT\",\"S\":\"Buy\",\"v\":\"0.001\",\"p\":\"49367.10\",\"L\":\"ZeroPlusTick\",\"i\":\"8024e904-3397-55eb-b93f-5bf4a089fff0\",\"BT\":false,\"RPI\":false,\"seq\":880376705051},{\"T\":1798231644302,\"s\":\"BTCUSDT\",\"S\":\"Buy\",\"v\":\"0.001\",\"p\":\"49367.10\",\"L\":\"ZeroPlusTick\",\"i\":\"79b3de7b-5f51-542f-98b3-6b1d939d0c58\",\"BT\":false,\"RPI\":false,\"seq\":880376705051},{\"T\":1798231644302,\"s\":\"BTCUSDT\",\"S\":\"Buy\",\"v\":\"0.001\",\"p\":\"49367.20\",\"L\":\"PlusTick\",\"i\":\"f20e3720-01f3-5b83-ae77-dabc9dbba6b3\","
+      ]
+    },
+    "err": null,
+    "closeCode": 1005,
+    "elapsedMs": 45442
+  },
+  "coinbase": {
+    "name": "coinbase-heartbeats",
+    "url": "wss://advanced-trade-ws.coinbase.com",
+    "open": true,
+    "openMs": 649,
+    "count": 9,
+    "kinds": {
+      "subscriptions:": 1,
+      "heartbeats:": 8
+    },
+    "samples": {
+      "subscriptions:": [
+        "{\"channel\":\"subscriptions\",\"timestamp\":\"2026-12-25T20:47:23.990279681Z\",\"sequence_num\":0,\"events\":[{\"subscriptions\":{\"heartbeats\":[\"heartbeats\"]}}]}"
+      ],
+      "heartbeats:": [
+        "{\"channel\":\"heartbeats\",\"timestamp\":\"2026-12-25T20:47:24.164006579Z\",\"sequence_num\":1,\"events\":[{\"current_time\":\"2026-12-25 20:47:24.161338671 +0000 UTC m=+119236.280858732\",\"heartbeat_counter\":119236}]}",
+        "{\"channel\":\"heartbeats\",\"timestamp\":\"2026-12-25T20:47:25.163125225Z\",\"sequence_num\":2,\"events\":[{\"current_time\":\"2026-12-25 20:47:25.161260557 +0000 UTC m=+119237.280780630\",\"heartbeat_counter\":119237}]}",
+        "{\"channel\":\"heartbeats\",\"timestamp\":\"2026-12-25T20:47:26.165263181Z\",\"sequence_num\":3,\"events\":[{\"current_time\":\"2026-12-25 20:47:26.162105241 +0000 UTC m=+119238.281625315\",\"heartbeat_counter\":119238}]}"
+      ]
+    },
+    "err": null,
+    "closeCode": 1005,
+    "elapsedMs": 8409
+  }
+}
