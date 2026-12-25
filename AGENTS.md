@@ -67,9 +67,21 @@ npm run typecheck  # tsc only
 ```
 
 Stop any running hub before `npm run dev` (both bind 8787). On Windows use `.cmd` shims or the
-npm scripts; no pnpm, uv, Python, jq or Biome/ESLint is configured. Git exists at
-`C:\Program Files\Git\cmd\git.exe` but was not on PATH; the workspace was not git-initialized
-during the build.
+npm scripts; no pnpm, uv, Python, jq or Biome/ESLint is configured. Git
+(`C:\Program Files\Git\cmd\git.exe`) and GitHub CLI (`%LOCALAPPDATA%\Programs\GitHub CLI\gh.exe`)
+are installed and added to the user PATH.
+
+## Version control
+
+- Repository initialized on `main`; remote `origin` =
+  `https://github.com/imstewiez/btcusd-cockpit` (private). Initial push was explicitly approved by
+  the operator on 2026-12-25. Ask before any further pushes.
+- Commit identity is repo-local placeholder `Lenovo <lenovo@localhost>`; no global git identity is
+  configured.
+- `.gitignore` excludes `node_modules/`, `dist/`, `data/`, `.env*` (except `.env.example`), DB/log
+  files. `.gitattributes` enforces LF line endings. Never commit real credentials, `.env` or `data/`.
+- `gh` is authenticated (keyring) as `imstewiez`, and `gh auth setup-git` configures the GitHub HTTPS
+  credential helper.
 
 ## Engineering rules
 

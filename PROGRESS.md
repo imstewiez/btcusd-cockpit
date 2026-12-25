@@ -2,6 +2,24 @@
 
 Keep this current. One section per work session, newest on top.
 
+## Session 3 — 2026-12-25 (GitHub repository)
+
+**Goal:** initialize version control and publish the project at the operator's request.
+
+### Done
+- Installed GitHub CLI v2.108.0 to `%LOCALAPPDATA%\Programs\GitHub CLI\gh.exe`; added Git cmd and
+  the GitHub CLI directory to the user PATH.
+- Initialized the repository on `main` with repo-local author `Lenovo <lenovo@localhost>` and
+  `.gitattributes` (`* text=auto eol=lf`); verified ignored files (`node_modules/`, `data/`,
+  `web/dist/`, `.env`) and ran a secret-pattern scan.
+- Authenticated `gh` as `imstewiez` (keyring, expiring refreshable token) and ran
+  `gh auth setup-git`.
+- Created private GitHub repository **https://github.com/imstewiez/btcusd-cockpit** and pushed
+  `main`. Initial commit `2bf7a95` (75 files, 17,775 insertions).
+
+### Next
+- Optional repository polish (LICENSE, CI workflow); remote is private.
+
 ## Session 2 — 2026-12-25 (final verification, staleness coverage, cleanup, docs)
 
 **Goal:** close out v1: prove staleness/reconnect behavior with deterministic tests, rebuild
