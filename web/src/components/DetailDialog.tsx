@@ -11,7 +11,7 @@ import { Comparison } from "./Comparison";
 import { LevelsDetail, PulseDetail } from "./Readout";
 import { Mt5Card } from "./SideRail";
 import { BookDepthCard } from "./Positioning";
-import { tickSpread } from "../../../shared/research";
+import { brokerView } from "../lib/broker";
 import { activeBooks,VENUES } from "../../../shared/liquidity";
 
 const titles={mt5:"Broker & reference",feeds:"Data sources & sessions",guide:"How to read Nexus",pulse:"What drives the trend?",levels:"Key levels & scenarios",flow:"Buyers and sellers"};
@@ -19,7 +19,8 @@ type Props=Studies&{detail:Detail;close:()=>void;data:MarketContext|null;online:
 
 function Sources({state,data,online}:Props){
   const now=Date.now();
-  const tick=online&&tickSpread(state.mt5,now)!=null;
+  const broker=brokerView(state.mt5,now);
+  const tick=online&&broker.status==="live";
   const depth=online?activeBooks(state.liquidity,"All",now):[];
   return <div className="explain">
     <h3>Local market hours</h3>
@@ -30,7 +31,7 @@ function Sources({state,data,online}:Props){
     <p>Approximate weekday cash hours exclude holiday adjustments. Bitcoin trades around the clock.</p>
     <h3>Broker and order books</h3>
     <dl><div><dt>MT5 BTCUSD tick</dt><dd className={tick?"tone-up":"tone-warn-text"}>
-      {!online||!state.mt5.available?"Offline":tick?"Fresh":"Excluded"} · {state.mt5.tick?fmtAgeMs(now-state.mt5.tick.ts):"No tick"}
+      {online?broker.label:"Hub offline"} · {state.mt5.tick?fmtAgeMs(now-state.mt5.tick.ts):"No tick"}
     </dd></div><div><dt>Fresh spot books</dt><dd>{depth.length} / {VENUES.length}</dd></div>
     {VENUES.map(([name])=>{
       const b=depth.find(a=>a.source===name);

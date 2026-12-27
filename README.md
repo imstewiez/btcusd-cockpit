@@ -11,6 +11,12 @@ Start at [the local terminal](http://127.0.0.1:8787/#terminal). [The timestamped
 - **Plan** freezes a hypothetical long or short path from the current quote, range edge or pullback. Changing timeframe clears the path. Review potential obstacles, risk and net reward per BTC. The default simulation assumes $15 round-trip spread, $2 slippage each side and 1 basis point each side. When both MT5 heartbeat and tick are fresh, the current spread replaces the example unless manually overridden. Costs reprice every case. No historical broker spreads are assumed available.
 - **Test lab** separates up to 30 days of five-minute Coinbase replay from prospective local observations, up to seven days of recorded wall behavior and an Eastern-time weekday study. Forward tracking runs in the hub with the browser closed. Gaps interrupt observations. The journal and broker data stay on this machine. Small samples and repeatedly selected filters can mislead.
 
+## When the broker stops quoting
+
+The large price follows the named exchange reference with any configured offset. It can keep moving during a broker outage. Open the broker warning to check the last BTCUSD tick. A responding MT5 bridge can return cached data while disconnected from the broker. Nexus hides frozen quotes and uses simulated planning costs until both the bridge and a valid quote are fresh.
+
+For a reported PU Prime outage, the hub optionally reads `data/maintenance.json` at startup. Set numeric `reportedAt` and `until` fields in Unix milliseconds. The local notice applies only to matching PU Prime servers. A fresh quote clears the warning early. If the estimate expires without fresh data the status returns to **Broker paused**. A pause alone cannot establish why quotes stopped.
+
 ## Reading the liquidity chart
 
 The terminal opens on one-minute Coinbase BTC-USD candles with **All** spot books selected. **Depth** shows current orders on the right edge, aligned with the candle price axis. Longer bars mean more BTC. Teal bids round down and pink asks round up to $5 boundaries. The two guides mark the largest visible group on each side, its BTC size and distance from the reference. The exchange name identifies the largest contributor. A suffix such as +3 means three more venues contributed. Hover a bar for the top three. Orders can change or disappear before they trade.

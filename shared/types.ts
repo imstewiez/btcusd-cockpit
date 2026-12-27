@@ -451,6 +451,7 @@ export interface Mt5TickInfo {
 }
 
 export interface Mt5SidecarInfo {
+  maintenanceUntil?: number;
   available: boolean;
   ts: number | null;
   detail?: string;

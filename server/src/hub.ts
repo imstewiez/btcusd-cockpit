@@ -2,7 +2,8 @@ import { computeSessionLevels, priceChangePct } from "../../shared/indicators";
 import { computeRegimeTags } from "../../shared/regime";
 import { TIMEFRAMES, TF_SECONDS, floorToTimeframe } from "../../shared/timeframes";
 import { activeBooks, VENUES } from "../../shared/liquidity";
-import { tickSpread } from "../../shared/research";
+import { brokerStatus, tickSpread } from "../../shared/research";
+import { readMaintenance, maintenanceTracker } from "./maintenance";
 import type {
   AggregateOiState,
   BasisState,
@@ -396,6 +397,7 @@ export class Hub {
     this.timers.push(setInterval(() => this.tick(), 1_000));
     this.timers.push(setInterval(() => this.persist(), 15_000));
 
+    const annotateBroker = maintenanceTracker(readMaintenance(config.rootDir));
     this.mt5Runner = new Mt5Runner({
       enabled: config.mt5.enabled,
       python: config.mt5.python,
@@ -404,7 +406,7 @@ export class Hub {
       terminalPath: config.mt5.terminalPath,
       logger: createLogger("mt5"),
       onUpdate: (info) => {
-        this.mt5 = info;
+        this.mt5 = annotateBroker(info, Date.now());
         this.markDirty();
       },
     });
@@ -1047,6 +1049,8 @@ export class Hub {
       spot: ref?.kind === "spot" ? { ageMs: now-ref.ts, fresh: now-ref.ts < 5000 } : null,
       broker: {
         available: this.mt5.available, quoteFresh: tickSpread(this.mt5, now) !== null,
+        status: brokerStatus(this.mt5, now),
+        maintenanceUntil: brokerStatus(this.mt5, now) === "maintenance" ? this.mt5.maintenanceUntil : undefined,
         tickAgeMs: this.mt5.tick ? now-this.mt5.tick.ts : null
       },
       depth: { active: books.length, configured: VENUES.length, excluded: grid?.excluded,

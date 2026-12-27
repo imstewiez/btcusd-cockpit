@@ -25,12 +25,20 @@ export interface Costs {
   fee: number;
 }
 export const example: Costs = { spread: 15, slip: 2, fee: 1 };
+function fresh(ts: number | null, now: number) {
+  return ts != null && now - ts >= -2000 && now - ts < 15000;
+}
 export function tickSpread(mt: Mt5SidecarInfo, now: number) {
   const t = mt.tick;
-  const fresh = (ts: number | null) => ts != null && now - ts >= -2000 && now - ts < 15000;
-  return mt.available && t && fresh(t.ts) && fresh(mt.ts) && t.bid > 0 && t.ask >= t.bid && Number.isFinite(t.ask)
+  return mt.available && t && fresh(t.ts, now) && fresh(mt.ts, now) && t.bid > 0 && t.ask >= t.bid && Number.isFinite(t.ask)
     ? t.ask - t.bid
     : null;
+}
+export function brokerStatus(mt: Mt5SidecarInfo, now: number) {
+  if (!mt.available || !fresh(mt.ts, now)) return "bridge_offline";
+  if (tickSpread(mt, now) !== null) return "live";
+  if (mt.tick && !(now - mt.tick.ts >= 15000)) return "invalid";
+  return (mt.maintenanceUntil ?? 0) > now ? "maintenance" : "paused";
 }
 export function friction(entry: number, exit: number, c: Costs) {
   return c.spread + 2 * c.slip + ((entry + exit) * c.fee) / 10000;

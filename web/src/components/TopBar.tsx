@@ -1,6 +1,6 @@
 import { Activity, ArrowDownRight, ArrowUpRight, ChartCandlestick, CircleHelp, Globe2, Layers, Newspaper, Bitcoin, Monitor } from "lucide-react";
 import type { DashboardState } from "../../../shared/types";
-import { tickSpread } from "../../../shared/research";
+import { brokerView } from "../lib/broker";
 import { fmtAgeMs } from "../lib/format";
 import type { DayStats } from "../../../shared/market";
 import type { Open, Page } from "../lib/terminal";
@@ -25,9 +25,9 @@ const pages = [
 ] as const;
 export function TopBar({ page, open, now, live, online, state }: { page: Page; open: Open; now: number; live: boolean; online: boolean; state:DashboardState }) {
   const {mt5}=state;
-  const stale=online && tickSpread(mt5,Date.now())==null;
-  const broker=!mt5.available?"MT5 offline":mt5.tick?"MT5 stale":"MT5 no tick";
-  const details=stale?broker+(mt5.tick?" · last tick "+fmtAgeMs(Date.now()-mt5.tick.ts)+" ago":""):"MT5 account and broker quotes";
+  const {status,label:broker,detail}=brokerView(mt5,Date.now());
+  const stale=online && status!=="live";
+  const details=detail+(stale && mt5.tick?" · last tick "+fmtAgeMs(Date.now()-mt5.tick.ts)+" ago":"");
   const degraded=state.health.some(h=>h.status!=="ok");
   return <header className="mast"><div className="container mast-inner">
     <Brand />

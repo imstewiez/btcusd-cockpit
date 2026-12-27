@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChartNoAxesCombined, FlaskConical, ScanLine, X, ChevronRight } from "lucide-react";
 import { TF_LABEL } from "../../../shared/timeframes";
+import { brokerView } from "../lib/broker";
 import type { Timeframe, SpotDepth, DepthSample, TradeTape, Candle } from "../../../shared/types";
 import {
   absorption,
@@ -135,7 +136,7 @@ export function DecisionBar(p: Props) {
           )
           .sort((a, b) => (a.price! - b.price!) * plan.dir)[0]
       : null;
-  const quote = useQuote ? "MT5 spread" : fresh == null ? "MT5 stale / missing · simulated" : "Simulated spread";
+  const quote = useQuote ? "MT5 spread" : fresh == null ? (p.online ? brokerView(state.mt5, Date.now()).label : "Hub offline") + " · simulated spread" : "Simulated spread";
   const liq =
     p.online && (sourceLive(state, "binance_liq") || sourceLive(state, "bybit_liq")) ? state.liquidations : null;
   return (

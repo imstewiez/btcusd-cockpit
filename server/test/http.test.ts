@@ -140,7 +140,7 @@ describe("Hub HTTP API (feeds off)", () => {
     expect(body.symbol).toBe("BTCUSD");
     expect(body.serverTime).toBeGreaterThan(0);
     expect(body.hub.rssMb).toBeGreaterThan(0);
-    expect(body.coverage.broker).toEqual({available:false,quoteFresh:false,tickAgeMs:null});
+    expect(body.coverage.broker).toEqual({available:false,quoteFresh:false,tickAgeMs:null,status:"bridge_offline"});
     expect(body.coverage.depth.active).toBe(0);
     expect(body.hub.uptimeSec).toBeGreaterThanOrEqual(0);
     expect(body.sources.map((s) => s.source)).toEqual([

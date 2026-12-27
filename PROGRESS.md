@@ -2,6 +2,10 @@
 
 Keep this current. One section per work session, newest on top.
 
+## Session 12 — 2026-12-27 · Broker status
+
+- Added broker status to coverage, the terminal and simulated spread labels. Added tests for notice scope, expiry, early recovery, a second pause, invalid quotes and unavailable MT5.
+
 ## Session 11 — 2026-12-27 · Reliability audit
 
 - Separated perpetual execution health from marks, added stalled channel recovery, validated Coinbase depth updates, tightened stale-data limits and added broker warnings and coverage diagnostics.

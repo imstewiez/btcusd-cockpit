@@ -3,6 +3,10 @@
 Durable record of scope and design decisions. Newest decisions are kept alongside the
 original operator agreements so future sessions do not lose context.
 
+## Broker outage attribution · 2026-12-27
+
+Keep operator-reported maintenance local and time limited. Distinguish stale broker ticks from a missing bridge heartbeat. Only valid fresh ticks can restore broker pricing. The exchange reference and order books retain independent freshness checks.
+
 ## Feed reliability · 2026-12-27
 
 - Separate broker tick and sidecar readiness. The health endpoint reports per-input coverage independently from hub liveness. A responsive transport cannot keep a required market channel fresh.
