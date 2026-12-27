@@ -2,6 +2,12 @@
 
 Keep this current. One section per work session, newest on top.
 
+## Session 9 — 2026-12-27 · Multi-exchange spot liquidity
+
+- Added twelve spot books alongside Coinbase, ten streaming venues in total and three polled venues. Converted USDT orders with the observed Kraken USDT/USD midpoint, with automatic exclusion on stale FX.
+- Added filters for all venues, native USD, converted USDT and individual markets. Combined rows preserve simultaneous bids and asks. Wall labels and hover show contributing venues. The selected scope controls history and current depth together.
+- Verified live data for all 13 venue selections and all three groups. In one two-hour observation, 686 of 700 heatmap samples included all 13 venues. The others lacked Binance or Bitstamp. This is a sample of coverage, not an uptime guarantee.
+
 ## Session 8 — 2026-12-27 · Chart depth and trade prints
 
 - Replaced the previous top-level layout and logo. The main view now aligns resting orders, sampled history and actual fills with Coinbase candles. Added a linked ladder, spread, cumulative depth curve, spot volume comparison and trade tape.

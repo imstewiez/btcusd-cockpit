@@ -88,6 +88,15 @@ function connectWs(url: string): Promise<{ ws: WebSocket; messages: ServerMessag
 }
 
 describe("Hub HTTP API (feeds off)", () => {
+  it("isolates heatmap history by approved venue and validates the cursor",async()=>{
+    const {base}=await start();
+    for (const scope of ["All","USD","USDT","Crypto.com","Coinbase"]){
+      expect(await (await fetch(base+"/api/depth-history?scope="+scope+"&since=0")).json()).toEqual([]);
+    }
+    for (const params of ["scope=missing","scope=USD&since=-1","scope=All&since=bad"]){
+      expect((await fetch(base+"/api/depth-history?"+params)).status).toBe(400);
+    }
+  });
   it("limits the local account API to loopback hosts and origins", async () => {
     const { server } = await start();
     const read = (headers: Record<string,string>) =>

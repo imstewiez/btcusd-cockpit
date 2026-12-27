@@ -273,6 +273,13 @@ export interface DepthBand {
   imbalance: number | null;
 }
 
+export type SpotDepth = Pick<BookState,"source"|"ts"|"mid"|"spread"|"bids"|"asks"|"levelCount"> & {profile:DepthProfile};
+export interface LiquidityState {
+  ts:number;
+  fx:{rate:number;ts:number}|null;
+  books:Record<string,SpotDepth>;
+  excluded:Record<string,string>;
+}
 export interface DepthProfile {
   /** Bids round down, asks up. Each array starts at its first price and moves away from mid. */
   step: number;
@@ -283,6 +290,7 @@ export interface DepthProfile {
 }
 export interface DepthSample {
   ts: number;
+  venues?: string;
   /** Price bucket and signed BTC (positive for bids). */
   levels: [number, number][];
 }
@@ -456,6 +464,7 @@ export interface Mt5SidecarInfo {
 /* ------------------------------------------------------------------ */
 
 export interface DashboardState {
+  liquidity?: LiquidityState;
   kraken: LiveQuote[];
   serverTime: number;
   symbol: "BTCUSD";
@@ -486,6 +495,7 @@ export interface DashboardState {
 }
 
 export interface StatePatch {
+  liquidity?: LiquidityState;
   kraken: LiveQuote[];
   serverTime: number;
   reference: ReferenceState | null;

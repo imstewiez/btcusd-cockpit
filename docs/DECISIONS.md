@@ -3,6 +3,13 @@
 Durable record of scope and design decisions. Newest decisions are kept alongside the
 original operator agreements so future sessions do not lose context.
 
+## Multi-exchange spot depth · 2026-12-27
+
+- Keep all exchange adapters in the existing local hub. Each depth book owns its snapshot, update order and expiry. Use [Kraken checksums](https://docs.kraken.com/exchange/guides/websockets/book-checksum-v2), [Binance snapshot bridging](https://developers.binance.com/docs/binance-spot-api-docs/web-socket-streams), and sequence checks for OKX, Bitget, Bitfinex and Bybit. Discard invalid books and resynchronize independently.
+- Combine only spot BTC quantities. Convert USDT prices before applying the common $5 grid. Preserve both sides at overlapping prices. Compute one heatmap sample per scope from its full available profile before filtering the largest groups. Break history connections on contributor changes and collection gaps.
+- Bound profiles to 240 groups per side. Exchange limits vary and a feed can stop well before that cap. Keep at most two hours of samples in memory. Load the selected scope through a cursor endpoint to avoid broadcasting all histories with each live update.
+- Coinbase remains the source of the candles and tape. Keep the existing Coinbase-only depth bands and diagnostics separate for compatibility. The spot exchange selector shows individual book availability and age.
+
 ## Liquidity and trade overlays · 2026-12-27
 
 - Start on one-minute candles with the current profile, observed depth history and executed trade circles enabled. All three use the chart's own coordinate transforms. Layer switches, zoom and grouping affect the browser only.

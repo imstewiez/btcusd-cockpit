@@ -37,8 +37,10 @@ function Sources({state,data,online}:Props){
 function Guide(){
   return <div className="explain">
     <h3>Where are the orders?</h3>
-    <p>The bars along the chart’s right edge show current Coinbase orders. Teal bids sit below the market and pink asks above it. The two lines mark the biggest visible $5 groups on each side right now. Orders can change or disappear before they fill.</p>
-    <p>Hover a bar for size. Hover a book row to locate its price. Bids round down and asks round up before any manual price offset. Use the book’s grouping button for exact prices. Total adds the BTC from the best quote through that row.</p>
+    <p>All combines available spot books. USD isolates native dollars. USDT → USD uses the live Kraken USDT/USD midpoint before grouping. Exchange isolates a single venue. Only Coinbase supplies candles and fills. The selected venues supply the bars, ladder, walls and heatmap.</p>
+    <p>Teal shows bids and pink shows asks. Lines mark the largest visible $5 groups. The name identifies the largest contributor, followed by the number of others. Hover the bars for the top three. Quotes on different exchanges can overlap. The combined ladder shows both sides at each price. There is no single executable spread.</p>
+    <p>Available depth varies by venue. The chart excludes stale books, missing conversions and prices more than 1% from the median when three or more books are available. Changes can reflect venue coverage, currency moves or cancellations. Orders can disappear before they fill.</p>
+    <p>Hover a book row to locate its price. Bids round down and asks round up before any manual price offset. For a single venue, cycle the grouping button to see individual price levels. Total adds BTC from the best quote through that row.</p>
     <h3>What actually traded?</h3>
     <p>Each circle marks the largest captured match in that candle over the last hour. Teal means a buyer took an offer, pink means a seller hit a bid. Hover for size, price and UTC time. Faint bands behind candles show sampled depth since startup, up to two hours. The fills split covers observed trades only. A star flags a short window or missing trade IDs.</p>
     <h3>1 · Start with a timeframe</h3>

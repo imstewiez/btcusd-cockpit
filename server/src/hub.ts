@@ -37,6 +37,7 @@ import type { BinanceStatsSnapshot } from "./feeds/analytics";
 import { BinanceFeed } from "./feeds/binance";
 import { BybitFeed, BybitRestPoller } from "./feeds/bybit";
 import { CoinbaseHistory } from "./feeds/candle-history";
+import { DepthNetwork } from "./feeds/depth-network";
 import { KrakenTicker } from "./feeds/kraken";
 import { CoinbaseBookFeed, CoinbaseSpotFeed } from "./feeds/coinbase";
 import { DeribitFeed } from "./feeds/deribit";
@@ -160,6 +161,7 @@ export class Hub {
   private readonly aggregateOiTracker = new OiTracker();
   private readonly liq = new LiquidationTracker();
   private readonly book = new OrderBookTracker();
+  readonly depth = new DepthNetwork();
   private readonly tape = new SpotTape();
   private readonly kraken = new KrakenTicker(this.health, () => this.markDirty());
 
@@ -379,7 +381,7 @@ export class Hub {
       },
     });
 
-    this.feeds = [binanceFeed, bybitFeed, bybitRest, coinbaseSpot, coinbaseBook, deribit, history, this.kraken, ...analyticsFeeds];
+    this.feeds = [binanceFeed, bybitFeed, bybitRest, coinbaseSpot, coinbaseBook, deribit, history, this.kraken, this.depth, ...analyticsFeeds];
     for (const f of this.feeds) f.start();
 
     this.timers.push(setInterval(() => this.tick(), 1_000));
@@ -1033,6 +1035,7 @@ export class Hub {
       fearGreed: this.buildFearGreed(now),
       liquidations: this.liq.snapshot(now),
       book: this.getBook(now),
+      liquidity: this.depth.state(now,this.getBook(now)),
       depthHistory: this.book.history.slice(),
       tape: this.tape.snapshot(now),
       regimeTags: this.regimeTags,
@@ -1071,6 +1074,7 @@ export class Hub {
       fearGreed: this.buildFearGreed(now),
       liquidations: this.liq.snapshot(now),
       book: this.getBook(now),
+      liquidity: this.depth.state(now,this.getBook(now),true),
       depthSample: this.book.history.at(-1),
       tape: this.tape.snapshot(now),
       regimeTags: this.regimeTags,

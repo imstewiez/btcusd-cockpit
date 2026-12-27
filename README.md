@@ -4,12 +4,23 @@ Nexus is a local, read-only terminal for following Bitcoin price action, derivat
 
 ## Reading the liquidity chart
 
-The terminal opens on one-minute Coinbase BTC-USD candles. **Depth** shows current orders on the right edge, aligned with the candle price axis. Longer bars mean more BTC. Teal bids are rounded down and pink asks up to $5 boundaries. The two horizontal guides mark the largest visible group on each side within the captured profile, about $1,200 each way. The dollar distance is measured from the book midpoint. Orders can change or disappear before they trade.
+The terminal opens on one-minute Coinbase BTC-USD candles with **All** spot books selected. **Depth** shows current orders on the right edge, aligned with the candle price axis. Longer bars mean more BTC. Teal bids round down and pink asks round up to $5 boundaries. The two guides mark the largest visible group on each side, its BTC size and distance from the reference. The exchange name identifies the largest contributor. A suffix such as +3 means three more venues contributed. Hover a bar for the top three. Orders can change or disappear before they trade.
+
+**Spot depth** changes the chart, order book, historical heatmap and depth curve together. Candles, executed trades and the 60-second fill comparison always come from Coinbase. The Derivatives page retains its separate Coinbase book and perpetual data.
+
+| Filter | Streaming spot books | Polled spot books |
+|---|---|---|
+| USD | Coinbase, Kraken, Bitstamp, Bitfinex, Crypto.com | Gemini |
+| USDT → USD | Binance, OKX, Bybit, Bitget, Gate | KuCoin, MEXC |
+
+**All** combines fresh books. **Exchange** opens the venue list with feed ages and individual filters. The count shows contributing books out of configured books. Each USDT price is multiplied by the [Kraken](https://docs.kraken.com/exchange/api-reference/spot-websocket-v2/book) USDT/USD midpoint before grouping. BTC quantities stay in BTC. USDT books drop out if conversion data is unavailable or 15 seconds old. FX changes can move a wall without any order activity.
+
+The hub prepares the combined data about twice per second. Polled snapshots refresh two seconds after each successful response, with backoff on errors. Ages reflect venue timestamps where available and local observation or HTTP response timing otherwise. A book expires after five seconds. With at least three eligible venues, the hub excludes midpoints more than 1% from the median. Coverage changes with connectivity, depth limits and resynchronization. A missing group does not prove that no liquidity exists. Different exchanges may quote overlapping prices. The composite uses the Coinbase midpoint when included, otherwise the median of included midpoints. Its rows are observations across independent books and cannot be executed as one spread.
 
 - **Heatmap** toggles the history behind the candles. The hub samples the 18 largest groups on each side among the nearest 100 groups about every ten seconds. History lasts up to two hours in memory and restarts with the hub. Blank space can mean no coverage. Lines connect adjacent samples of a group on the same side.
 - **Trades** shows the largest captured individual fill per candle from the last hour. Circle size reflects BTC size relative to the largest captured fill. Teal marks buyers taking offers and pink marks sellers hitting bids. Hover for size, price and UTC time. The tape uses [Coinbase Exchange matches](https://docs.cdp.coinbase.com/exchange/websocket-feed/channels) and up to five pages of [recent trades](https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-trades) on connection. Captures can be incomplete.
-- **Book** opens the price ladder. Hover a row to trace it onto the chart. The grouping button cycles through $5, $10, $25 and exact prices. Total adds the BTC between the best quote and that row. The manual MT5 offset shifts the displayed price after grouping. It does not turn Coinbase depth into broker depth.
-- **Resting vs traded** compares 20 nearby $5 groups per side with the last 60 seconds of captured aggressive volume. A partial label flags a short observation window or detected gaps. Hover the depth curve for cumulative size. The separate perpetual flow panel uses its own venue and time window.
+- **Book** opens the price ladder. Hover a row to trace it onto the chart and inspect contributor sizes. The grouping button cycles through $5, $10 and $25. A single venue also offers ungrouped levels and cumulative BTC. The manual MT5 offset shifts displayed prices after grouping. The book still represents exchange orders.
+- **Resting vs traded** compares observed $5 price groups within $100 of the selected reference with 60 seconds of captured Coinbase aggressive volume. A partial label flags a short window or detected gaps. Hover the depth curve for cumulative size. The separate perpetual flow panel uses its own venue and time window.
 
 ## Quick start
 
@@ -212,6 +223,7 @@ Hub binds `127.0.0.1:8787` by default.
 | `GET /api/health` | Hub memory, uptime, event-loop lag percentiles, feed health, backfill flags, WS client count |
 | `GET /api/state` | Fresh full `DashboardState` (reference, basis, levels, flow, OI, aggregate OI, funding, funding overview, long/short ratios, Deribit options, Fear & Greed, DVOL, liquidations, book, tags, health, settings, MT5, candles/VWAP) |
 | `GET /api/candles?tf=M1\|M5\|M15\|H1\|D1` | Candles + VWAP for one timeframe (400 if invalid) |
+| `GET /api/depth-history?scope=All&since=0` | Up to two hours of sampled walls after a Unix millisecond cursor. Scope accepts All, USD, USDT or an exchange name. |
 | `GET /api/history?metric=dvol\|oi\|funding\|oi_total&hours=1..336` | Persisted samples (400 on invalid metric or blank/non-finite `hours`; clamps to 1–336) |
 | `PATCH /api/settings` | Validated partial update of `mt5Offset`, `chartTf`, `savedLevels`, `risk`; returns saved settings or 400. Retained for settings administration; the view-only browser UI does not call it |
 | `WS /ws` | `snapshot` on connect; coalesced `patch` (125 ms timer, up to 8 Hz); `candles` after backfill; `pong`. Client messages: `{type:"ping",ts}` and `{type:"refresh"}` (max 16 KB) |

@@ -7,6 +7,7 @@ import Fastify from "fastify";
 import type { FastifyInstance } from "fastify";
 import { WebSocket, WebSocketServer } from "ws";
 import { TIMEFRAMES } from "../../shared/timeframes";
+import { SCOPES } from "../../shared/liquidity";
 import type { ClientMessage, ServerMessage, Timeframe } from "../../shared/types";
 import { config } from "./config";
 import { createContext } from "./context";
@@ -102,6 +103,13 @@ export async function createHubServer(opts: HubServerOptions = {}): Promise<HubS
   });
 
   app.get("/api/state", async () => hub.buildSnapshot(Date.now()));
+  app.get("/api/depth-history", async (req,reply) => {
+    const q=req.query as {scope?:unknown;since?:unknown};
+    const scope=SCOPES.find(name=>name===q.scope);
+    const since=Number(q.since??0);
+    if(!scope||!Number.isSafeInteger(since)||since<0)return reply.code(400).send({error:"Invalid scope or timestamp"});
+    return hub.depth.samples(scope,since);
+  });
 
   app.get("/api/context", async (_req, reply) => {
     reply.header("Cache-Control", "no-store");

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { Layers, Orbit, PanelRight, CandlestickChart, ChevronDown, Expand, Minimize, RotateCcw, SlidersHorizontal, Timer, Zap, Check, CalendarClock, ChartLine } from "lucide-react";
 import { createChart, ColorType, CrosshairMode, LineStyle } from "lightweight-charts";
 import type { Time, UTCTimestamp } from "lightweight-charts";
@@ -11,6 +11,8 @@ import type { Studies } from "../lib/terminal";
 import { fmtCountdown, fmtNum, fmtPrice } from "../lib/format";
 import { Ladder, FlowDeck, FlowSummary } from "./Depth";
 import { paint } from "../lib/liquidity";
+import { SpotVenues, useHeatmap } from "./SpotVenues";
+import { activeBooks, combine, type Scope } from "../../../shared/liquidity";
 import { sourceLive } from "../lib/fresh";
 import { VenueStrip } from "./LiveMarkets";
 
@@ -88,9 +90,14 @@ export function ChartPanel(props:Props){
   const back=useRef<HTMLCanvasElement>(null);
   const front=useRef<HTMLCanvasElement>(null);
   const cursor=useRef<{x:number;y:number}|null>(null);
-  const book=props.online&&sourceLive(state,"coinbase_book")&&state.book&&state.serverTime-state.book.ts<5000?state.book:null;
-  const tape=book&&state.tape?.recent[0]&&state.serverTime-state.tape.recent[0].ts<15000?state.tape:null;
-  const depthProps={book,tape,now:state.serverTime,offset:state.settings.mt5Offset.basis};
+  const [scope,setScope]=useState<Scope>("All");
+  const grid=props.online?state.liquidity:undefined;
+  const books=useMemo(()=>activeBooks(grid,scope,state.serverTime),[grid,scope,Math.floor(state.serverTime/500)]);
+  const book=useMemo(()=>combine(books),[books]);
+  const history=useHeatmap(scope,props.online&&depth&&heat);
+  const coinbase=props.online&&sourceLive(state,"coinbase_book")&&state.book&&state.serverTime-state.book.ts<5000?state.book:null;
+  const tape=coinbase&&state.tape?.recent[0]&&state.serverTime-state.tape.recent[0].ts<15000?state.tape:null;
+  const depthProps={book,books,tape,now:state.serverTime,offset:state.settings.mt5Offset.basis};
   const [menu,setMenu]=useState(false);
   const [expanded,setExpanded]=useState(false);
   const [lineMode,setLineMode]=useState(false);
@@ -219,7 +226,7 @@ export function ChartPanel(props:Props){
           width:scale.width(),height:el.clientHeight-scale.height(),tf,offset,
           y:price=>series.priceToCoordinate(price+offset),
           x:sec=>scale.timeToCoordinate(utc(sec)),
-          book:depth?book:null,history:heat?state.depthHistory??[]:[],
+          book:depth?book:null,books,history:heat?history??[]:[],
           prints:fills&&props.online?state.tape?.large??[]:[],
           selected:dom&&book?selected:null,cursor:cursor.current,
         });
@@ -246,7 +253,7 @@ export function ChartPanel(props:Props){
       el.removeEventListener("pointerleave",leave);
       el.removeEventListener("wheel",redraw);
     };
-  },[book,state.depthHistory,state.tape,depth,heat,dom,fills,selected,tf,lineMode,offset,props.online,last?.time,last?.high,last?.low,dataVersion,layers]);
+  },[book,books,history,state.tape,depth,heat,dom,fills,selected,tf,lineMode,offset,props.online,last?.time,last?.high,last?.low,dataVersion,layers]);
 
   // HTML markers use the same time and price transforms as the plotted candles.
   useEffect(()=>{
@@ -289,6 +296,7 @@ export function ChartPanel(props:Props){
   },[tf,events,layers,live,lineMode,dataVersion,read.support,read.resistance,read.rangeLow,read.rangeHigh,last?.time,last?.high,last?.low,offset]);
 
   return <div className={"market-stage"+(expanded?" enlarged":"")+(dom?" with-book":"")}>
+    <SpotVenues scope={scope} grid={grid} now={state.serverTime} choose={s=>{highlight(null);setScope(s);}}/>
     <section className="card chart-panel" aria-label="Bitcoin price chart">
     <div className="chart-toolbar">
       <div className="tf-tabs" aria-label="Chart timeframe">{TIMEFRAMES.map(t=><button key={t} aria-pressed={t===tf}
@@ -317,7 +325,7 @@ export function ChartPanel(props:Props){
       </button>}
       {hover==null && depth && book && <button className="heat-toggle" aria-pressed={heat} onClick={()=>showHeat(!heat)}
         title="Toggle sampled order history. Lines connect consecutive observations of the same price group.">
-        Heatmap {heat?Math.min(120,Math.floor((state.serverTime-(state.depthHistory?.[0]?.ts??state.serverTime))/60000))||"<1":"off"}{heat?"m":""}
+        Heatmap {heat&&!history?.length?"warming":heat?Math.min(120,Math.floor((state.serverTime-(history?.[0]?.ts??state.serverTime))/60000))||"<1":"off"}{heat&&history?.length?"m":""}
       </button>}
       {hover==null && fills && <span className="trade-key" title="Largest observed trade per candle, up to 60 minutes">Large fills</span>}
       {hover!=null&&candle ? <><span>{eventTime(candle.time*1000)}</span>
@@ -339,7 +347,7 @@ export function ChartPanel(props:Props){
     </div>
     <FlowSummary {...depthProps}/>
   </section>
-    {dom&&<Ladder {...depthProps} highlight={highlight}/>}
+    {dom&&<Ladder key={scope} {...depthProps} highlight={highlight}/>}
     {!expanded&&<FlowDeck {...depthProps}/>}
     {!expanded&&props.online&&<VenueStrip state={state} open={open}/>}
   </div>;

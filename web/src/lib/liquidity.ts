@@ -1,11 +1,12 @@
-import type { BookState, DepthSample, Fill, Timeframe } from "../../../shared/types";
+import {parts} from "../../../shared/liquidity";
+import type { SpotDepth, DepthSample, Fill, Timeframe } from "../../../shared/types";
 import { TF_SECONDS, floorToTimeframe } from "../../../shared/timeframes";
 import { fmtNum, fmtPrice } from "./format";
 
 interface Scene {
   width:number; height:number; tf:Timeframe;
   y:(raw:number)=>number|null; x:(time:number)=>number|null;
-  book:BookState|null; history:DepthSample[]; prints:Fill[];
+  book:SpotDepth|null; books:SpotDepth[]; history:DepthSample[]; prints:Fill[];
   offset:number; selected:number|null; cursor:{x:number;y:number}|null;
 }
 type Zone={y:number;qty:number;price:number;bid:boolean};
@@ -54,6 +55,8 @@ export function paint(back:HTMLCanvasElement,front:HTMLCanvasElement,s:Scene) {
       }
     }
   }
+  const occupied=new Set(zones.filter(z=>z.bid).map(z=>z.price));
+  const overlap=new Set(zones.filter(z=>!z.bid&&occupied.has(z.price)).map(z=>z.price));
   const peak=Math.max(0.000001,...zones.map(z=>z.qty));
   const band=Math.min(13,Math.max(1.3,step*.76));
   const bw=Math.min(214,w*.185);
@@ -70,17 +73,19 @@ export function paint(back:HTMLCanvasElement,front:HTMLCanvasElement,s:Scene) {
     const color=ink(z.bid);
     const strength=z.qty/peak;
     const length=Math.max(1,bw*strength);
-    const cy=Math.round(z.y)+.5;
+    const split=overlap.has(z.price);
+    const stripe=split?band*.5:band;
+    const cy=Math.round(z.y)+.5+(split?(z.bid?1:-1)*band*.25:0);
     const alpha=Math.min(1,step/1.5);
     c.globalAlpha=alpha;
     const halo=c.createLinearGradient(w-Math.max(length*2.7,bw*.65),0,w,0);
     halo.addColorStop(0,color+"00");halo.addColorStop(1,color+"77");
     c.fillStyle=halo;
-    c.fillRect(w-Math.max(length*2.7,bw*.65),cy-band*.5,Math.max(length*2.7,bw*.65),band);
+    c.fillRect(w-Math.max(length*2.7,bw*.65),cy-stripe*.5,Math.max(length*2.7,bw*.65),stripe);
     c.fillStyle=color;
     c.globalAlpha=alpha*(.46+.48*Math.sqrt(strength));
-    c.fillRect(w-length,cy-band*.35,length,band*.7);
-    c.fillRect(w-length,cy-band*.5,1.5,band);
+    c.fillRect(w-length,cy-stripe*.35,length,stripe*.7);
+    c.fillRect(w-length,cy-stripe*.5,1.5,stripe);
     if(strength>.48){c.fillStyle="#e0feff99";c.fillRect(w-length,cy,length,1);}
     c.globalAlpha=1;
   }
@@ -88,7 +93,7 @@ export function paint(back:HTMLCanvasElement,front:HTMLCanvasElement,s:Scene) {
   // extend a snapshot across gaps or paint it before collection began.
   if(p && step>.65){
     const bins=new Map<number,{px:number;py:number;qty:number}>();
-    let last:{ts:number;px:number;levels:Map<number,number>}|undefined;
+    let last:{ts:number;px:number;venues?:string;levels:Map<number,number>}|undefined;
     const seconds=TF_SECONDS[tf];
     for(const snap of s.history){
       const start=floorToTimeframe(snap.ts,tf)/1000;
@@ -97,21 +102,21 @@ export function paint(back:HTMLCanvasElement,front:HTMLCanvasElement,s:Scene) {
       const px=Math.floor(a+(b-a)*((snap.ts/1000-start)/seconds));
       // Connect adjacent observations only when that same bucket and side
       // appeared in both. A feed outage must leave a break in the image.
-      const linked=last&&snap.ts-last.ts<15000&&last.px<px?last:null;
+      const linked=last&&last.venues===snap.venues&&snap.ts-last.ts<15000&&last.px<px?last:null;
       for(const [price,qty] of snap.levels){
         const py=Math.round(y(price)??-1);
         if(py<0||py>=h) continue;
-        const prior=linked?.levels.get(price);
+        const prior=linked?.levels.get(qty>0?price:-price);
         if(prior && linked && prior*qty>0 && px-linked.px>1){
           c.globalAlpha=Math.min(.59,.62*Math.min(Math.abs(prior),Math.abs(qty))/peak);
           c.fillStyle=ink(qty>0);
           c.fillRect(linked.px+1,py-band*.38,px-linked.px-1,band*.76);
           c.globalAlpha=1;
         }
-        const key=px*Math.ceil(h)+py;
+        const key=(px*Math.ceil(h)+py)*2+(qty<0?1:0);
         if(Math.abs(qty)>Math.abs(bins.get(key)?.qty??0)) bins.set(key,{px,py,qty});
       }
-      last={px,ts:snap.ts,levels:new Map(snap.levels)};
+      last={px,ts:snap.ts,venues:snap.venues,levels:new Map(snap.levels.map(([p,q])=>[q>0?p:-p,q]))};
     }
     for(const {px,py,qty} of bins.values()){
       c.globalAlpha=Math.min(.62,.62*Math.abs(qty)/peak);
@@ -119,29 +124,6 @@ export function paint(back:HTMLCanvasElement,front:HTMLCanvasElement,s:Scene) {
       c.fillRect(px,py-band*.38,1,band*.76);
     }
     c.globalAlpha=1;
-  }
-  let prev=-100;
-  for(const z of leaders.sort((a,b)=>a.y-b.y)){
-    const col=ink(z.bid);
-    const cy=Math.round(z.y)+.5;
-    const glow=c.createLinearGradient(0,cy-11,0,cy+11);
-    glow.addColorStop(0,col+"00");glow.addColorStop(.5,col+"38");glow.addColorStop(1,col+"00");
-    c.fillStyle=glow;c.fillRect(0,cy-11,w,22);
-    c.fillStyle=col+"b0";c.fillRect(0,cy, w,1);
-    const diff=Math.abs(z.price-book!.mid);
-    const label=(z.bid?"BID":"ASK")+"  "+fmtNum(z.price+offset,offset%1?2:0)+"   /   "+fmtNum(z.qty,2)+(small?"":" BTC   "+(z.bid?"−":"+")+"$"+fmtNum(diff,0));
-    const ly=Math.min(h-(leaders.length===2&&prev<0?37:12),Math.max(12,prev+25,cy));
-    if(ly-prev>=23)badge(top,ly>h-46?54:small?3:12,ly,label,col);
-    prev=ly;
-  }
-  const hit=cursor&&cursor.x>w-bw-10?sorted.findLast(z=>Math.abs(z.y-cursor.y)<=Math.max(step*.5,2)):null;
-  if(hit||s.selected!=null){
-    const cy=hit?.y??y(s.selected!);
-    if(cy!=null && cy>=0 && cy<h){
-      top.fillStyle="#eafaff";top.fillRect(0,cy,w,1);
-      const text=hit?(hit.bid?"Bid ":"Ask ")+fmtPrice(hit.price+offset)+"  ·  "+fmtNum(hit.qty,4)+" BTC":fmtPrice(s.selected!+offset);
-      badge(top,Math.max(5,w-215),Math.max(12,Math.min(h-12,cy-16)),text,"#eafaff");
-    }
   }
   // Largest individual match per candle within the captured one-hour window.
   const trades=new Map<number,Fill>();
@@ -161,6 +143,35 @@ export function paint(back:HTMLCanvasElement,front:HTMLCanvasElement,s:Scene) {
     top.shadowBlur=0;top.strokeStyle=col;top.lineWidth=1.35;top.stroke();top.lineWidth=1;
     top.beginPath();top.arc(px,py,1.25,0,2*Math.PI);top.fillStyle="#fff";top.fill();
     if(cursor&&Math.hypot(cursor.x-px,cursor.y-py)<r+4)tooltip={px,py,f};
+  }
+  let prev=-100;
+  for(const z of leaders.sort((a,b)=>a.y-b.y)){
+    const col=ink(z.bid);
+    const cy=Math.round(z.y)+.5+(overlap.has(z.price)?(z.bid?1:-1)*band*.25:0);
+    const glow=c.createLinearGradient(0,cy-11,0,cy+11);
+    glow.addColorStop(0,col+"00");glow.addColorStop(.5,col+"38");glow.addColorStop(1,col+"00");
+    c.fillStyle=glow;c.fillRect(0,cy-11,w,22);
+    c.fillStyle=col+"b0";c.fillRect(0,cy, w,1);
+    const diff=z.price-book!.mid;
+    const names=parts(s.books,z.price,z.bid);
+    const attribution=s.books.length>1&&names.length?"   ·   "+names[0]!.name+(names.length>1?" +"+(names.length-1):""):"";
+    const label=(z.bid?"BID":"ASK")+"  "+fmtNum(z.price+offset,offset%1?2:0)+"   /   "+fmtNum(z.qty,2)+(small?"":" BTC   "+(diff<0?"−":"+")+"$"+fmtNum(Math.abs(diff),0)+attribution);
+    const ly=Math.min(h-(leaders.length===2&&prev<0?37:12),Math.max(12,prev+25,cy));
+    if(ly-prev>=23)badge(top,ly>h-46?54:small?3:12,ly,label,col);
+    prev=ly;
+  }
+  const hit=cursor&&cursor.x>w-bw-10?sorted.filter(z=>Math.abs(z.y-cursor.y)<=Math.max(step*.5,2)&&
+    (!overlap.has(z.price)||z.bid===(cursor.y>=z.y))).sort((a,b)=>Math.abs(a.y-cursor.y)-Math.abs(b.y-cursor.y))[0]:null;
+  if(hit||s.selected!=null){
+    const cy=hit?.y??y(s.selected!);
+    if(cy!=null && cy>=0 && cy<h){
+      top.fillStyle="#eafaff";top.fillRect(0,cy,w,1);
+      const text=hit?(hit.bid?"Bid ":"Ask ")+fmtPrice(hit.price+offset)+"  ·  "+fmtNum(hit.qty,4)+" BTC":fmtPrice(s.selected!+offset);
+      const venues=hit&&s.books.length>1?parts(s.books,hit.price,hit.bid).slice(0,3):[];
+      const topY=Math.max(12,Math.min(h-12-venues.length*23,cy-16));
+      badge(top,Math.max(5,w-215),topY,text,"#eafaff");
+      venues.forEach((v,i)=>badge(top,Math.max(5,w-215),topY+(i+1)*23,v.name+"   "+fmtNum(v.qty,4)+" BTC",ink(hit!.bid)));
+    }
   }
   if(tooltip){
     const {px,py,f}=tooltip;
