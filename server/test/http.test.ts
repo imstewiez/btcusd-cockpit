@@ -39,6 +39,14 @@ async function start(opts: { dbPath?: string } = {}): Promise<{ base: string; ws
   return { base, wsUrl: `ws://127.0.0.1:${address.port}/ws`, server, dbPath };
 }
 
+it("returns public research data without exposing broker fields or making requests",async()=>{
+  const {base}=await start();
+  const r=await (await fetch(base+"/api/research")).json();
+  expect(r).toMatchObject({bars:[],walls:[],forward:[],lastWatch:null});
+  expect(r).not.toHaveProperty("mt5");
+  expect(await (await fetch(base+"/api/pressure")).json()).toMatchObject({source:null,profile:[]});
+});
+
 async function json<T = unknown>(res: Response): Promise<T> {
   return (await res.json()) as T;
 }

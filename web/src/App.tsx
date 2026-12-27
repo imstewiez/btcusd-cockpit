@@ -67,7 +67,7 @@ export default function App() {
       <Ticker state={state} online={online} stats={stats} open={open}/>
       {page!=="terminal"&&<div className="page-intro"><h2>{pages[page][0]}</h2><p>{pages[page][1]}</p></div>}
       {page==="terminal"&&<main className="workspace">
-        <ChartPanel {...studies} online={online} rows={candles[tf]} vwap={vwap[tf]} events={pins} dataVersion={dataVersion} choose={choose}/>
+        <ChartPanel {...studies} reads={reads} hourly={candles.H1} online={online} rows={candles[tf]} vwap={vwap[tf]} events={pins} dataVersion={dataVersion} choose={choose}/>
         <aside className="readouts">
           <Pulse {...studies} reads={reads} choose={choose}/>
           <Levels {...studies}/>

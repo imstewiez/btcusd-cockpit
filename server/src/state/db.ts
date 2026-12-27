@@ -27,6 +27,10 @@ export class CockpitDb {
         PRIMARY KEY (metric, ts)
       );
       CREATE INDEX IF NOT EXISTS idx_samples_metric_ts ON samples(metric, ts);
+      CREATE TABLE IF NOT EXISTS lab (
+        kind TEXT NOT NULL, ts INTEGER NOT NULL, payload TEXT NOT NULL,
+        PRIMARY KEY(kind,ts)
+      );
     `);
   }
 
@@ -76,5 +80,25 @@ export class CockpitDb {
 
   pruneSamples(metric: string, olderThanTs: number): void {
     this.db.prepare("DELETE FROM samples WHERE metric = ? AND ts < ?").run(metric, Math.round(olderThanTs));
+  }
+
+  record(kind:string,rows:{ts:number;value:unknown}[]) {
+    if(!rows.length)return;
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const stmt=this.db.prepare("INSERT INTO lab(kind,ts,payload) VALUES(?,?,?) ON CONFLICT(kind,ts) DO UPDATE SET payload=excluded.payload");
+      for(const row of rows)stmt.run(kind,row.ts,JSON.stringify(row.value));
+      this.db.exec("COMMIT");
+    }catch(error){this.db.exec("ROLLBACK");throw error;}
+  }
+
+  journal<T>(kind:string,since:number,limit=12000):T[]{
+    const data=this.db.prepare("SELECT payload FROM lab WHERE kind=? AND ts>=? ORDER BY ts DESC LIMIT ?")
+      .all(kind,since,limit) as unknown as {payload:string}[];
+    return data.reverse().map(row=>JSON.parse(row.payload) as T);
+  }
+
+  expireLab(since:number) {
+    this.db.prepare("DELETE FROM lab WHERE kind IN ('M1','M5','walls') AND ts<?").run(since);
   }
 }

@@ -8,7 +8,7 @@ import { fetchCoinbaseCandles } from "./coinbase";
 interface HistoryOptions {
   baseUrl: string;
   logger: Logger;
-  onBars: (tf: Timeframe, bars: RestCandle[]) => void;
+  onBars: (tf: Timeframe, bars: RestCandle[], requestedAt:number) => void;
 }
 
 /**
@@ -83,7 +83,7 @@ export class CoinbaseHistory {
         if (full && remaining === CANDLE_LIMITS[tf] && end - newest.time * 1000 >= 2 * step) {
           throw new Error("stale recent page");
         }
-        this.opts.onBars(tf, page);
+        this.opts.onBars(tf, page, now);
         if (full && tf === "M5" && remaining === CANDLE_LIMITS[tf] && end - page[0]!.time * 1000 < 288 * step) {
           throw new Error("recent page shorter than 24h");
         }

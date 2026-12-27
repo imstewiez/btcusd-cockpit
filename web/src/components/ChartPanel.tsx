@@ -1,7 +1,7 @@
 import { useMemo, useEffect, useRef, useState } from "react";
 import { Layers, Orbit, PanelRight, CandlestickChart, ChevronDown, Expand, Minimize, RotateCcw, SlidersHorizontal, Timer, Zap, Check, CalendarClock, ChartLine } from "lucide-react";
 import { createChart, ColorType, CrosshairMode, LineStyle } from "lightweight-charts";
-import type { Time, UTCTimestamp } from "lightweight-charts";
+import type { Time, UTCTimestamp, AutoscaleInfo } from "lightweight-charts";
 import type { Candle, Timeframe } from "../../../shared/types";
 import { TF_LABEL, TF_SECONDS, TIMEFRAMES, floorToTimeframe } from "../../../shared/timeframes";
 import { emaSeries } from "../../../shared/market";
@@ -15,13 +15,22 @@ import { SpotVenues, useHeatmap } from "./SpotVenues";
 import { activeBooks, combine, type Scope } from "../../../shared/liquidity";
 import { sourceLive } from "../lib/fresh";
 import { VenueStrip } from "./LiveMarkets";
+import { analyze } from "../lib/annotations";
+import type { Reads } from "../lib/terminal";
+import { DecisionBar } from "./DecisionBar";
+import type { Plan } from "../../../shared/research";
+import { useReport } from "./PressureChart";
+import type { Pressure } from "../../../shared/pressure";
 
 type Props = Studies & {
+  reads:Reads; hourly:Candle[];
   online:boolean;
   rows:Candle[]; vwap:(number|null)[]; dataVersion:number;
   events: ContextEvent[]; choose:(tf:Timeframe)=>void;
 };
 const layerNames={
+  flags:"Price action markers",
+  profile:"Executed volume & time at price",
   fast:"EMA 20",slow:"EMA 50",vwap:"Session VWAP",volume:"Volume",
   levels:"Support & resistance",days:"Today & yesterday",events:"News & releases",saved:"Saved levels",
 };
@@ -81,7 +90,9 @@ function locate(plot:Plot, rows:Candle[], tf:Timeframe, events:ContextEvent[]) {
 
 export function ChartPanel(props:Props){
   const {state,tf,choose,read,live,rows,vwap,dataVersion,events,open}=props;
-  const [layers,setLayers]=useState({fast:true,slow:false,vwap:false,levels:false,volume:true,days:false,saved:true,events:true});
+  const [layers,setLayers]=useState({fast:true,slow:false,vwap:false,levels:true,flags:true,profile:false,volume:true,days:false,saved:true,events:true});
+  const profile=useReport<Pressure>("/api/pressure",4000,layers.profile&&live);
+  const recent=live&&layers.profile&&profile&&state.serverTime-profile.now<12000?profile:null;
   const [depth,showDepth]=useState(true);
   const [fills,showFills]=useState(true);
   const [heat,showHeat]=useState(true);
@@ -114,6 +125,9 @@ export function ChartPanel(props:Props){
   const offset=state.settings.mt5Offset.basis;
   const last=rows.at(-1);
   const boundary=floorToTimeframe(state.serverTime,tf);
+  const analysis=useMemo(()=>analyze(rows,boundary,TF_SECONDS[tf]),[tf,boundary,dataVersion,last?.time]);
+  const [plan,setPlan]=useState<Plan|null>(null);
+  useEffect(()=>setPlan(null),[tf,offset]);
   const delta=boundary+TF_SECONDS[tf]*1000-state.serverTime;
   const countdown=fmtCountdown(delta);
   const candle=hover==null?last:rows.find(c=>c.time===hover);
@@ -197,6 +211,17 @@ export function ChartPanel(props:Props){
   },[lineMode,layers,tf,live]);
 
   const lv=state.levels;
+  useEffect(()=>{
+    const p=plot.current;
+    if(!p)return;
+    for(const series of [p.candle,p.area])series.applyOptions({autoscaleInfoProvider:(original:()=>AutoscaleInfo|null)=>{
+      const info=original();
+      if(!info||!plan)return info;
+      return {...info,priceRange:{minValue:Math.min(info.priceRange.minValue,plan.stop,plan.target),
+        maxValue:Math.max(info.priceRange.maxValue,plan.stop,plan.target)}};
+    }});
+    if(plan) p.chart.priceScale("right").applyOptions({autoScale:true});
+  },[plan]);
   const saved=state.settings.savedLevels;
   useEffect(()=>{
     const p=plot.current;
@@ -223,6 +248,7 @@ export function ChartPanel(props:Props){
       frame=requestAnimationFrame(()=>{
         if(!back.current||!front.current||plot.current!==p)return;
         paint(back.current,front.current,{
+          overlay:{plan,profile:recent,flags:layers.flags?analysis.flags:[]},
           width:scale.width(),height:el.clientHeight-scale.height(),tf,offset,
           y:price=>series.priceToCoordinate(price+offset),
           x:sec=>scale.timeToCoordinate(utc(sec)),
@@ -253,7 +279,7 @@ export function ChartPanel(props:Props){
       el.removeEventListener("pointerleave",leave);
       el.removeEventListener("wheel",redraw);
     };
-  },[book,books,history,state.tape,depth,heat,dom,fills,selected,tf,lineMode,offset,props.online,last?.time,last?.high,last?.low,dataVersion,layers]);
+  },[book,books,history,state.tape,depth,heat,dom,fills,selected,tf,lineMode,offset,props.online,last?.time,last?.high,last?.low,dataVersion,layers,plan,analysis,recent]);
 
   // HTML markers use the same time and price transforms as the plotted candles.
   useEffect(()=>{
@@ -297,6 +323,7 @@ export function ChartPanel(props:Props){
 
   return <div className={"market-stage"+(expanded?" enlarged":"")+(dom?" with-book":"")}>
     <SpotVenues scope={scope} grid={grid} now={state.serverTime} choose={s=>{highlight(null);setScope(s);}}/>
+    <DecisionBar {...props} {...depthProps} history={history} analysis={analysis} plan={plan} setPlan={setPlan} overlay={layers.profile?recent:undefined}/>
     <section className="card chart-panel" aria-label="Bitcoin price chart">
     <div className="chart-toolbar">
       <div className="tf-tabs" aria-label="Chart timeframe">{TIMEFRAMES.map(t=><button key={t} aria-pressed={t===tf}
@@ -328,6 +355,8 @@ export function ChartPanel(props:Props){
         Heatmap {heat&&!history?.length?"warming":heat?Math.min(120,Math.floor((state.serverTime-(history?.[0]?.ts??state.serverTime))/60000))||"<1":"off"}{heat&&history?.length?"m":""}
       </button>}
       {hover==null && fills && <span className="trade-key" title="Largest observed trade per candle, up to 60 minutes">Large fills</span>}
+      {hover==null&&layers.flags&&<button className="flag-key" onClick={()=>setLayers(s=>({...s,flags:false}))} title="Breakout · Failure · Sweep · Retest · Exhaustion. Toggle in Indicators.">B F S R E</button>}
+      {hover==null&&layers.profile&&<span title="Left bars show executed Coinbase volume by $5 group. Gold marks the most frequent sampled close.">Profile {recent?recent.steps.filter(Boolean).length+"/180":"waiting"}</span>}
       {hover!=null&&candle ? <><span>{eventTime(candle.time*1000)}</span>
         {(["open","high","low","close"] as const).map(k=><span key={k}>{k[0]?.toUpperCase()} <b>{fmtPrice(candle[k]+offset)}</b></span>)}</> :
         studies.map(([key,value])=>layers[key] && (tf!=="D1"||key!=="vwap") &&
@@ -338,7 +367,7 @@ export function ChartPanel(props:Props){
       <canvas className="liquidity" aria-hidden="true" ref={back}/>
       <div className="chart-canvas" ref={host} role="img" aria-label={"Coinbase BTC/USD " + TF_LABEL[tf] + " chart in UTC"}/>
       <canvas className="liquidity foreground" aria-hidden="true" ref={front}/>
-      {labels.map((l,i)=><div className={"plot-level"+(i===1 && labels[0] && l.y-labels[0].y<24?" below":"")} key={l.name}
+      {!plan&&labels.map((l,i)=><div className={"plot-level"+(i===1 && labels[0] && l.y-labels[0].y<24?" below":"")} key={l.name}
         style={{top:l.y,color:l.color}}><span>{l.name} <strong>{fmtPrice(l.value)}</strong></span></div>)}
       {pins.map(pin=><button key={pin.x} style={{left:pin.x}} className="event-pin"
         title={pin.events.map(e=>eventTime(e.ts)+" · "+e.title).join("\n")} aria-label={"Chart event: "+pin.events[0]?.title}

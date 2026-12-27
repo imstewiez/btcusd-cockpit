@@ -1,5 +1,6 @@
 import type { Fill, TradeTape } from "../../../shared/types";
 import { isRecord } from "../normalize/parsers";
+import { summarizeFills } from "../../../shared/pressure";
 
 // Coinbase Exchange REST trades and WS matches both report the maker side.
 export function parseFill(raw: unknown): Fill | null {
@@ -15,6 +16,8 @@ export function parseFill(raw: unknown): Fill | null {
 }
 
 export class SpotTape {
+  private archive=new Map<number,Fill>();
+  private pruneAt=0;
   private fills = new Map<number,Fill>();
   private peaks = new Map<number,Fill>();
   private cache?: TradeTape;
@@ -25,11 +28,23 @@ export class SpotTape {
   ingest(raw: unknown, now: number) {
     const f = parseFill(raw);
     if (!f || f.ts > now+2000 || now-f.ts>3600_000) return;
+    if(now-f.ts<920000){
+      this.archive.set(f.id,f);
+      if(this.archive.size>150000)this.archive.delete(this.archive.keys().next().value!);
+    }
+    if(now>=this.pruneAt){
+      for(const [id,item] of this.archive)if(now-item.ts>920000)this.archive.delete(id);
+      this.pruneAt=now+10000;
+    }
     const minute = Math.floor(f.ts/60000);
     if (f.qty > (this.peaks.get(minute)?.qty ?? 0)) this.peaks.set(minute,f);
     if (now-f.ts>65_000) return;
     this.fills.set(f.id,f);
     if (this.fills.size>20000) this.fills.delete(this.fills.keys().next().value!);
+  }
+
+  pressure(now:number,delta:(from:number,to:number)=>number|null){
+    return summarizeFills([...this.archive.values()],now,delta);
   }
 
   snapshot(now:number): TradeTape {
@@ -50,9 +65,11 @@ export class SpotTape {
       else sells+=f.qty;
     }
     const seconds = list.length ? Math.min(60, Math.floor((now-list.at(-1)!.ts)/1000)) : 0;
+    const window=list.filter(f=>now-f.ts<=60_000);
     this.cache={
+      move:window.length?window[0]!.price-window.at(-1)!.price:undefined,
       large:[...this.peaks.values()].filter(f=>f.ts<=now).sort((a,b)=>a.ts-b.ts),
-      recent:list.filter(f=>now-f.ts<=60_000).slice(0,10), buys, sells, seconds, partial:partial||seconds<60
+      recent:window.slice(0,10), buys, sells, seconds, partial:partial||seconds<60
     };
     return this.cache;
   }

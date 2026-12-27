@@ -302,6 +302,7 @@ export interface Fill {
   buy: boolean;
 }
 export interface TradeTape {
+  move?: number;
   recent: Fill[];
   large: Fill[];
   buys: number;

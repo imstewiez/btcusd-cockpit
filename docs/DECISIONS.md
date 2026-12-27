@@ -3,6 +3,14 @@
 Durable record of scope and design decisions. Newest decisions are kept alongside the
 original operator agreements so future sessions do not lose context.
 
+## Decision support and testing · 2026-12-27
+
+- Keep entry, invalidation and target as user-selected simulations. The 14-bar simple mean of true range sets the distance to invalidation. The objective uses 1.5 times that distance. Net R divides net price movement by modeled risk including costs. No order routing or broker writes.
+- Use 60 contiguous elapsed bars for pattern detection and a prior 20-bar range. Break failures and retests take priority over new breaks and one-sided sweeps. Replay enters at the next open, resolves dual touches against the scenario, allows a worse stop gap and times out after 12 bars. Reject invalid or incomplete cases. Filters rerun the replay.
+- The forward journal accepts only confirmed live boundaries while running. Sample the Coinbase midpoint about once per second and record current pressure at entry. Ignore interrupted cases after restarts or gaps over 15 seconds. Forward filters subset actual observations. Neither service fabricates historical trade flow from candles.
+- Store observations in the existing SQLite file. Prune the public candle and wall cache daily with a one-day margin. Keep forward cases local. The UI shows the last 30 days. Wall tests use the last seven days of recorded samples with five complete subsequent one-minute candles and five-minute cooldowns by side and price.
+- Compare executed pressure in separate time series. Use exchange timestamps for Coinbase fills and local receive time for perpetual flow. Preserve missing intervals and reset CVD at gaps. A frequent sampled close is an approximation to time at price. The [stream review](STREAM-REVIEW.md) distinguishes evidence from local definitions.
+
 ## Multi-exchange spot depth · 2026-12-27
 
 - Keep all exchange adapters in the existing local hub. Each depth book owns its snapshot, update order and expiry. Use [Kraken checksums](https://docs.kraken.com/exchange/guides/websockets/book-checksum-v2), [Binance snapshot bridging](https://developers.binance.com/docs/binance-spot-api-docs/web-socket-streams), and sequence checks for OKX, Bitget, Bitfinex and Bybit. Discard invalid books and resynchronize independently.
@@ -368,6 +376,6 @@ MT5 sidecar/runner, tests, scripts and web UI. Additional fixes recorded here:
 ## Non-goals (v1)
 
 - Automated execution/bots, copy trading or any trading API calls.
-- Historical backtesting engine.
+- General-purpose strategy optimization and execution simulation.
 - Multi-user/cloud deployment or mobile-native app.
 - Paid data subscriptions or secret handling in the repository.

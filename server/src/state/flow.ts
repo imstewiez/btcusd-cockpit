@@ -87,6 +87,16 @@ export class FlowTracker {
     }
   }
 
+  delta(start:number,end:number){
+    if(this.observedSince==null||this.observedSince>start||this.lastIngestAt==null||this.lastIngestAt<end-5000)return null;
+    let delta=0;
+    for(let i=start/1000;i<end/1000;i++){
+      const b=this.buckets.get(i);
+      if(b)delta+=b.buyBtc-b.sellBtc;
+    }
+    return delta;
+  }
+
   snapshot(nowMs: number, opts: { sourceLabel: string; healthSource: string }): FlowState {
     const nowSec = Math.floor(nowMs / 1000);
     const windows = {} as Record<FlowWindowKey, FlowWindow>;

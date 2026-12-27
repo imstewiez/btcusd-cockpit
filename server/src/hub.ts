@@ -58,6 +58,7 @@ import { OrderBookTracker } from "./state/book";
 import { SpotTape } from "./state/tape";
 import { CandleStore } from "./state/candles";
 import { CockpitDb } from "./state/db";
+import { ResearchLog } from "./state/research";
 import { FLOW_SOURCE_LABELS, FlowTracker } from "./state/flow";
 import { HealthRegistry } from "./state/health";
 import { LiquidationTracker } from "./state/liquidations";
@@ -155,6 +156,7 @@ export class Hub {
   readonly health = new HealthRegistry();
   private readonly logger: Logger;
   private readonly db: CockpitDb;
+  readonly research: ResearchLog;
   private readonly candles = new CandleStore();
   private readonly flow = new FlowTracker();
   private readonly oiTracker = new OiTracker();
@@ -201,6 +203,7 @@ export class Hub {
     const now = opts.now ?? Date.now();
     this.logger = opts.logger ?? createLogger("hub");
     this.db = new CockpitDb(opts.dbPath ?? config.dbPath);
+    this.research = new ResearchLog(this.db);
     this.settings = loadSettings(this.db.loadSettingsRaw(), now);
     this.levels = initialLevels(now);
     this.registerHealth();
@@ -305,7 +308,7 @@ export class Hub {
     const history = new CoinbaseHistory({
       baseUrl: config.coinbaseRestUrl,
       logger: this.logger,
-      onBars: (tf, bars) => this.onHistory(tf, bars),
+      onBars: (tf, bars, requestedAt) => this.onHistory(tf, bars, requestedAt),
     });
     const coinbaseSpot = new CoinbaseSpotFeed({
       url: config.coinbaseWsUrl,
@@ -382,6 +385,7 @@ export class Hub {
     });
 
     this.feeds = [binanceFeed, bybitFeed, bybitRest, coinbaseSpot, coinbaseBook, deribit, history, this.kraken, this.depth, ...analyticsFeeds];
+    this.feeds.push(this.research);
     for (const f of this.feeds) f.start();
 
     this.timers.push(setInterval(() => this.tick(), 1_000));
@@ -507,8 +511,10 @@ export class Hub {
   /* Backfill                                                            */
   /* ------------------------------------------------------------------ */
 
-  private onHistory(tf: Timeframe, hist: RestCandle[]): void {
+  private onHistory(tf: Timeframe, hist: RestCandle[], requestedAt=Date.now()): void {
     if (this.stopped) return;
+    try { this.research.bars(tf,hist,requestedAt); }
+    catch(err){ this.logger.warn(`journal error: ${errorMessage(err)}`); }
     const changed = this.candles.applyBackfill(tf, hist, Date.now());
     this.logger.debug(`backfill ${tf}: ${hist.length} bars merged`);
     try {
@@ -550,6 +556,12 @@ export class Hub {
       vwap: lv.vwap,
       ts: now,
     };
+  }
+
+  pressure(now:number){
+    const flow=this.buildFlow(now);
+    const ready=this.isFlowFresh(now,flow);
+    return {now,source:ready?flow.source:null,...this.tape.pressure(now,(a,b)=>ready?this.flow.delta(a,b):null)};
   }
 
   private buildFlow(now: number): FlowState {
@@ -964,6 +976,16 @@ export class Hub {
     try {
       this.refreshLevels(now);
       this.regimeTags = this.computeRegime(now);
+      const mid=this.spot && this.spot.bid!=null && this.spot.ask!=null && this.spot.bid>0 &&
+        this.spot.ask>=this.spot.bid && this.health.isFresh("coinbase_spot",now) &&
+        now-this.spot.ts>=0 && now-this.spot.ts<5000 ? this.spot.mid : null;
+      this.research.tick(now,mid,()=>this.depth.samples("All",now-120000),()=>{
+        const tape=this.tape.snapshot(now),flow=this.buildFlow(now);
+        const ok=this.health.isFresh("coinbase_book",now)&&!tape.partial&&tape.recent[0]&&now-tape.recent[0].ts<5000;
+        const ready=this.isFlowFresh(now,flow)&&flow.windows["1m"].ready;
+        return {spot:ok?tape.buys-tape.sells:null,move:ok?tape.move??null:null,
+          perp:ready?flow.windows["1m"].deltaBtc:null,source:ready?flow.source:null};
+      });
       const agg = this.buildAggregateOi(now);
       if (agg.complete && agg.totalBtc !== null && now - this.lastAggregateOiSampleAt >= 8_000) {
         this.aggregateOiTracker.record(now, agg.totalBtc);

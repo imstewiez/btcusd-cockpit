@@ -1,0 +1,451 @@
+.market-stage,
+.market-stage.with-book {
+  grid-template-rows: auto auto clamp(485px, calc(100svh - 456px), 930px) auto;
+}
+.market-stage.enlarged {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.decision {
+  grid-column: 1/-1;
+  min-width: 0;
+  background: linear-gradient(108deg, #0d2539, #0b172b 40%, #101934);
+  border: 1px solid #24415f;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.decision-row,
+.lab-buttons,
+.decision-read strong,
+.lab-dialog header,
+.tf-stack,
+.plan-row,
+.risk-strip,
+.cost-strip,
+.cost-strip > div > div,
+.vol-profile > div > div {
+  display: flex;
+  align-items: center;
+}
+.decision-row {
+  gap: clamp(12px, 2vw, 40px);
+  padding: 11px 15px;
+}
+.decision-read {
+  text-align: left;
+  display: grid;
+  gap: 4px;
+  flex: 1;
+}
+.decision-read strong {
+  font: 600 15px var(--space);
+  gap: 7px;
+}
+.decision-read svg,
+.decision-read:hover strong,
+.cost-link,
+.lab-dialog summary {
+  color: #59e8ff;
+}
+.decision small {
+  font-size: 11.5px;
+  color: #aabed9;
+}
+.tf-stack {
+  gap: 15px;
+  border-left: 1px solid #29415b;
+  padding-left: 22px;
+}
+.tf-stack button {
+  display: grid;
+  place-items: center;
+  gap: 1px;
+  font-size: 11px;
+  color: #9eb4d1;
+}
+.tf-stack button:hover {
+  color: white;
+}
+.tf-stack b {
+  font-size: 16px;
+}
+.lab-buttons,
+.risk-strip,
+.cost-strip,
+.plan-row {
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.lab-buttons button,
+.cost-strip button,
+.lab-dialog header button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 11px;
+  background: #11243e;
+  border: 1px solid #2b4667;
+  font-size: 12px;
+  border-radius: 5px;
+  color: #d9ebff;
+  font-weight: 550;
+}
+.lab-buttons button:disabled {
+  opacity: 0.5;
+}
+.lab-buttons svg {
+  width: 15px;
+  height: 15px;
+  color: #79eaff;
+}
+.lab-buttons button:hover,
+.lab-buttons button[aria-pressed="true"],
+.decision-row .lab-buttons button:first-child,
+.cost-strip button:hover {
+  border-color: #2388ae;
+  background: #103e55;
+  color: #77f5ff;
+}
+.lab-buttons small {
+  margin-left: auto;
+}
+.plan-row {
+  padding: 10px 15px;
+  border-top: 1px solid #243b55;
+  background: #0a1326;
+  gap: 12px;
+  justify-content: space-between;
+}
+.cost-link {
+  font-size: 12px;
+}
+.risk-strip {
+  flex: 1 0 100%;
+  gap: 8px 20px;
+  color: #adc1de;
+}
+.risk-strip b {
+  font-size: 13px;
+}
+.lab-warn {
+  color: #ffc579;
+}
+.plot-level::before {
+  inset: -6px 0;
+  background: currentColor;
+  opacity: 0.075;
+  border-block: 1px solid currentColor;
+}
+.plot-level span {
+  left: auto;
+  right: 5px;
+  background: #0b1528f7;
+}
+.plot-level.below span {
+  left: auto;
+  right: 142px;
+}
+.legend .flag-key {
+  font-weight: 650;
+  color: #baadff;
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+.lab-dialog {
+  width: min(822px, 96vw);
+  max-height: 91dvh;
+  border-radius: 12px;
+  background: #091325;
+  color: #e8f4ff;
+  border: 1px solid #304b70;
+  font-size: 13px;
+  scrollbar-color: #345172 transparent;
+}
+.lab-dialog header {
+  position: sticky;
+  top: 0;
+  background: #0e1e36;
+  z-index: 2;
+  border-bottom: 1px solid #273c56;
+  padding: 13px 20px;
+  gap: 15px;
+  color: #9fb7d2;
+}
+.lab-dialog header button {
+  margin-left: auto;
+  padding: 6px;
+}
+.lab-dialog h2,
+.lab-dialog h3 {
+  font: 600 20px var(--space);
+  margin: 0;
+  color: #ebf7ff;
+}
+.lab-dialog h3 {
+  font-size: 16px;
+  margin: 17px 0 5px;
+}
+.lab-body {
+  padding: 12px 21px 24px;
+  line-height: 1.55;
+}
+.lab-body h3:first-child {
+  margin-top: 0;
+}
+.lab-body p {
+  margin: 6px 0 14px;
+  color: #bdcfe4;
+}
+.lab-body p.lab-warn {
+  color: #ffc579;
+}
+.lab-body details {
+  margin: 12px 0;
+}
+.lab-body summary {
+  cursor: pointer;
+}
+.lab-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.lab-grid article,
+.lab-curve,
+.flow-chart {
+  background: #0d1d33;
+  border: 1px solid #203957;
+  padding: 10px 13px;
+  border-radius: 6px;
+  color: #a7bbd9;
+  font-size: 12px;
+}
+.lab-grid article b {
+  display: block;
+  font: 600 16px var(--space);
+  margin: 3px 0;
+}
+.lab-grid article b:not(.sell, .buy) {
+  color: #eff7ff;
+}
+.lab-dialog .lab-buttons {
+  margin: 8px 0;
+  gap: 5px;
+}
+.lab-dialog .lab-buttons button {
+  padding: 5px 9px;
+}
+.lab-dialog .lab-nav {
+  border-bottom: 1px solid #264059;
+  padding-bottom: 10px;
+}
+.lab-dialog .lab-nav button {
+  font-size: 14px;
+  padding: 6px 14px;
+}
+.lab-curve,
+.flow-chart {
+  margin: 11px 0;
+  background: linear-gradient(#0a192e, #081424);
+}
+.lab-curve svg,
+.flow-plot svg {
+  display: block;
+  width: 100%;
+  height: 125px;
+  background: linear-gradient(90deg, #52658c29 1px, transparent 1px) 0 0/10% 100%;
+}
+.lab-log {
+  display: grid;
+  grid-template-columns: 1.1fr 0.75fr 1.4fr 0.6fr 0.6fr;
+  font-size: 12px;
+  padding: 8px 0;
+  gap: 5px;
+  border-top: 1px solid #20324e;
+}
+.lab-log b:last-child {
+  text-align: right;
+}
+.flow-chart .flow-caption {
+  display: block;
+}
+.ny-log {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  font-size: clamp(10px, 2.4vw, 13px);
+  padding: 6px 0;
+  border-top: 1px solid #20324e;
+}
+.lab-body:has(.ny-log, .wall-log) > .cost-strip,
+.lab-body:has(.ny-log, .wall-log) > .cost-strip + p {
+  display: none;
+}
+.cost-strip {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.cost-strip b {
+  min-width: 54px;
+  text-align: center;
+}
+.cost-strip button {
+  padding: 5px 10px;
+}
+.cost-strip small {
+  display: block;
+  margin-bottom: 3px;
+}
+.flow-plot {
+  margin: 8px 0 6px 85px;
+  position: relative;
+  cursor: crosshair;
+}
+.flow-plot > div {
+  position: relative;
+  border-block-start: 1px solid #24405a;
+}
+.flow-plot small {
+  position: absolute;
+  left: -85px;
+  top: 35%;
+  font-size: 11px;
+}
+.flow-plot > div:nth-child(2) small {
+  color: #48dfff;
+}
+.flow-plot > div:nth-child(3) small {
+  color: #b9a2ff;
+}
+.flow-plot > div:not(:first-child) svg {
+  height: 55px;
+}
+.flow-plot > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #b9e8ff66;
+  width: 1px;
+  pointer-events: none;
+}
+.vol-profile > div {
+  display: grid;
+  grid-template-columns: 55px 1fr 92px 84px;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  padding: 2px 0;
+  text-align: right;
+}
+.vol-profile i {
+  height: 7px;
+  background: var(--green);
+}
+.vol-profile i + i {
+  background: var(--red);
+}
+@media (max-width: 1150px) {
+  .decision-row {
+    gap: 11px;
+    padding: 10px;
+  }
+  .tf-stack {
+    gap: 9px;
+    padding-left: 10px;
+  }
+  .decision-read strong {
+    font-size: 13px;
+  }
+  .decision-row .lab-buttons button {
+    padding: 8px;
+  }
+  .decision-row .lab-buttons svg {
+    display: none;
+  }
+}
+@media (max-width: 970px) {
+  .tf-stack {
+    display: none;
+  }
+}
+@media (max-width: 850px) {
+  .market-stage:not(.enlarged) {
+    grid-template-rows: auto auto 510px auto auto;
+  }
+  .market-stage.enlarged {
+    grid-template-rows: auto auto minmax(400px, 1fr);
+    overflow: auto;
+  }
+  .decision-row {
+    flex-wrap: wrap;
+  }
+  .decision-read {
+    flex: 1 0 43%;
+  }
+  .tf-stack {
+    display: flex;
+    order: 2;
+    margin-left: auto;
+  }
+}
+@media (max-width: 620px) {
+  .decision-row {
+    gap: 7px;
+  }
+  .decision-read {
+    flex: 1 0 100%;
+    gap: 1px;
+  }
+  .decision-row .lab-buttons {
+    width: 100%;
+  }
+  .decision-row .lab-buttons button {
+    flex: auto;
+    padding: 7px 5px;
+  }
+  .tf-stack {
+    display: none;
+  }
+  .market-stage:not(.enlarged) {
+    grid-template-rows: auto auto 495px auto auto;
+  }
+  .lab-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lab-body,
+  .lab-dialog header {
+    padding: 10px;
+  }
+  .lab-dialog .lab-nav button {
+    padding: 5px 9px;
+  }
+  .lab-log {
+    grid-template-columns: 1fr 1fr 1fr;
+    font-size: 11px;
+  }
+  .lab-log span:nth-child(3) {
+    grid-row: 2;
+    grid-column: 1/3;
+  }
+  .lab-grid article,
+  .lab-curve,
+  .flow-chart {
+    padding: 7px;
+  }
+  .lab-grid article b {
+    font-size: 14px;
+  }
+  .lab-buttons small {
+    margin: 0;
+  }
+  .vol-profile > div {
+    grid-template-columns: 46px 1fr 72px 65px;
+    font-size: 10px;
+  }
+  .flow-plot {
+    margin-left: 60px;
+  }
+  .flow-plot small {
+    left: -59px;
+    font-size: 9px;
+  }
+}

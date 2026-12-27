@@ -2,6 +2,12 @@
 
 Keep this current. One section per work session, newest on top.
 
+## Session 10 — 2026-12-27 · Confirmations, scenarios and local testing
+
+- Added price-action markers and signed pressure comparisons, 5s and 30s execution charts, matched wall changes, executed volume and time-at-price profile, plus a timestamped review of the reference stream in docs/STREAM-REVIEW.md.
+- Added fixed hypothetical chart levels and a shared cost model with stale broker quote exclusion. Added separate Replay, Forward, Walls and New York studies. Kept SQLite history private in the existing data directory.
+- Verified strict type checks, 282 automated tests, production build and browser interaction on desktop and mobile widths. Live feed coverage and results vary. No broker actions.
+
 ## Session 9 — 2026-12-27 · Multi-exchange spot liquidity
 
 - Added twelve spot books alongside Coinbase, ten streaming venues in total and three polled venues. Converted USDT orders with the observed Kraken USDT/USD midpoint, with automatic exclusion on stale FX.

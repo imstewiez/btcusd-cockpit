@@ -4,6 +4,7 @@ import "./derivatives.css";
 import "./styles.css";
 import "./nexus.css";
 import "./venues.css";
+import "./research.css";
 
 const rootEl = document.getElementById("root");
 if (rootEl) {

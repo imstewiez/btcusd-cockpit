@@ -2,8 +2,10 @@ import {parts} from "../../../shared/liquidity";
 import type { SpotDepth, DepthSample, Fill, Timeframe } from "../../../shared/types";
 import { TF_SECONDS, floorToTimeframe } from "../../../shared/timeframes";
 import { fmtNum, fmtPrice } from "./format";
+import { annotate,type Overlay } from "./annotations";
 
 interface Scene {
+  overlay:Overlay;
   width:number; height:number; tf:Timeframe;
   y:(raw:number)=>number|null; x:(time:number)=>number|null;
   book:SpotDepth|null; books:SpotDepth[]; history:DepthSample[]; prints:Fill[];
@@ -157,7 +159,7 @@ export function paint(back:HTMLCanvasElement,front:HTMLCanvasElement,s:Scene) {
     const attribution=s.books.length>1&&names.length?"   ·   "+names[0]!.name+(names.length>1?" +"+(names.length-1):""):"";
     const label=(z.bid?"BID":"ASK")+"  "+fmtNum(z.price+offset,offset%1?2:0)+"   /   "+fmtNum(z.qty,2)+(small?"":" BTC   "+(diff<0?"−":"+")+"$"+fmtNum(Math.abs(diff),0)+attribution);
     const ly=Math.min(h-(leaders.length===2&&prev<0?37:12),Math.max(12,prev+25,cy));
-    if(ly-prev>=23)badge(top,ly>h-46?54:small?3:12,ly,label,col);
+    if(!s.overlay.plan&&ly-prev>=23)badge(top,ly>h-46?54:small?3:12,ly,label,col);
     prev=ly;
   }
   const hit=cursor&&cursor.x>w-bw-10?sorted.filter(z=>Math.abs(z.y-cursor.y)<=Math.max(step*.5,2)&&
@@ -173,6 +175,7 @@ export function paint(back:HTMLCanvasElement,front:HTMLCanvasElement,s:Scene) {
       venues.forEach((v,i)=>badge(top,Math.max(5,w-215),topY+(i+1)*23,v.name+"   "+fmtNum(v.qty,4)+" BTC",ink(hit!.bid)));
     }
   }
+  annotate(top,s,badge);
   if(tooltip){
     const {px,py,f}=tooltip;
     badge(top,Math.max(2,Math.min(w-230,px-98)),Math.max(13,py-26),

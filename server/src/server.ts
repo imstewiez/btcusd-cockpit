@@ -103,6 +103,8 @@ export async function createHubServer(opts: HubServerOptions = {}): Promise<HubS
   });
 
   app.get("/api/state", async () => hub.buildSnapshot(Date.now()));
+  app.get("/api/research", async () => hub.research.report(Date.now()));
+  app.get("/api/pressure", async () => hub.pressure(Date.now()));
   app.get("/api/depth-history", async (req,reply) => {
     const q=req.query as {scope?:unknown;since?:unknown};
     const scope=SCOPES.find(name=>name===q.scope);

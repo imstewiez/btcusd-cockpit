@@ -1,4 +1,5 @@
 import { REGIME_THRESHOLDS } from "../../../shared/thresholds";
+import { tickSpread } from "../../../shared/research";
 import type { Mt5SidecarInfo, RegimeTag } from "../../../shared/types";
 import { fmtNum, fmtPrice } from "../lib/format";
 
@@ -8,7 +9,7 @@ export function Mt5Card({ mt5 }: { mt5: Mt5SidecarInfo }) {
   const online = mt5.available;
   const account = mt5.account ?? null;
   const symbol = mt5.symbol ?? null;
-  const tick = mt5.tick ?? null;
+  const tick = tickSpread(mt5,Date.now())==null?null:mt5.tick;
 
   return (
     <section className={`panel mt5-card ${online ? "" : "panel-stale"}`} aria-label="MT5 read-only account">
@@ -48,6 +49,7 @@ export function Mt5Card({ mt5 }: { mt5: Mt5SidecarInfo }) {
             </div>
           </div>
 
+          {!tick && <p className="lab-warn">MT5 quote stale or missing · excluded from planning</p>}
           {tick && (
             <div className="mt5-tick">
               <div>

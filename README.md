@@ -2,6 +2,15 @@
 
 Nexus is a local, read-only terminal for following Bitcoin price action, derivatives, cross-market moves and economic releases. The optional MetaTrader 5 integration reads broker information. Nexus cannot send orders or change the account.
 
+## From market data to a testable idea
+
+Start at [the local terminal](http://127.0.0.1:8787/#terminal). [The timestamped stream review](docs/STREAM-REVIEW.md) maps the trading concepts to Nexus features and records where the available data differs.
+
+- **Confirmations** compares price with aggressive buying and selling over the last minute. Inspect 5s or 30s candles, Coinbase spot and single-venue perpetual CVD, volume by price, recent wall changes, sampled liquidations, momentum and four-hour context. Spot books can be filtered independently. The spot trade tape always uses Coinbase.
+- **Indicators** controls chart markers and the optional executed volume profile. B marks a breakout close, F a failed break, S a sweep, R a retest and E possible exhaustion. Hover a letter for its price. Markers use elapsed candles and can change on delayed corrections. No marker is a recommendation.
+- **Plan** freezes a hypothetical long or short path from the current quote, range edge or pullback. Changing timeframe clears the path. Review potential obstacles, risk and net reward per BTC. The default simulation assumes $15 round-trip spread, $2 slippage each side and 1 basis point each side. When both MT5 heartbeat and tick are fresh, the current spread replaces the example unless manually overridden. Costs reprice every case. No historical broker spreads are assumed available.
+- **Test lab** separates up to 30 days of five-minute Coinbase replay from prospective local observations, up to seven days of recorded wall behavior and an Eastern-time weekday study. Forward tracking runs in the hub with the browser closed. Gaps interrupt observations. The journal and broker data stay on this machine. Small samples and repeatedly selected filters can mislead.
+
 ## Reading the liquidity chart
 
 The terminal opens on one-minute Coinbase BTC-USD candles with **All** spot books selected. **Depth** shows current orders on the right edge, aligned with the candle price axis. Longer bars mean more BTC. Teal bids round down and pink asks round up to $5 boundaries. The two guides mark the largest visible group on each side, its BTC size and distance from the reference. The exchange name identifies the largest contributor. A suffix such as +3 means three more venues contributed. Hover a bar for the top three. Orders can change or disappear before they trade.
@@ -224,6 +233,8 @@ Hub binds `127.0.0.1:8787` by default.
 | `GET /api/state` | Fresh full `DashboardState` (reference, basis, levels, flow, OI, aggregate OI, funding, funding overview, long/short ratios, Deribit options, Fear & Greed, DVOL, liquidations, book, tags, health, settings, MT5, candles/VWAP) |
 | `GET /api/candles?tf=M1\|M5\|M15\|H1\|D1` | Candles + VWAP for one timeframe (400 if invalid) |
 | `GET /api/depth-history?scope=All&since=0` | Up to two hours of sampled walls after a Unix millisecond cursor. Scope accepts All, USD, USDT or an exchange name. |
+| `GET /api/pressure` | Up to 15 minutes of five-second execution observations and a Coinbase volume profile. |
+| `GET /api/research` | Local candle replay, prospective observations, wall tests and coverage. |
 | `GET /api/history?metric=dvol\|oi\|funding\|oi_total&hours=1..336` | Persisted samples (400 on invalid metric or blank/non-finite `hours`; clamps to 1–336) |
 | `PATCH /api/settings` | Validated partial update of `mt5Offset`, `chartTf`, `savedLevels`, `risk`; returns saved settings or 400. Retained for settings administration; the view-only browser UI does not call it |
 | `WS /ws` | `snapshot` on connect; coalesced `patch` (125 ms timer, up to 8 Hz); `candles` after backfill; `pong`. Client messages: `{type:"ping",ts}` and `{type:"refresh"}` (max 16 KB) |
