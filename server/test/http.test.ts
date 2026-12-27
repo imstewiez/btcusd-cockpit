@@ -131,6 +131,7 @@ describe("Hub HTTP API (feeds off)", () => {
       serverTime: number;
       symbol: string;
       hub: { rssMb: number; loopLagP50Ms: number | null; uptimeSec: number };
+      coverage: { broker: { quoteFresh:boolean }; depth: {active:number} };
       sources: Array<{ source: string; status: string; staleAfterMs: number | null }>;
       backfilled: Record<string, boolean>;
       wsClients: number;
@@ -139,10 +140,14 @@ describe("Hub HTTP API (feeds off)", () => {
     expect(body.symbol).toBe("BTCUSD");
     expect(body.serverTime).toBeGreaterThan(0);
     expect(body.hub.rssMb).toBeGreaterThan(0);
+    expect(body.coverage.broker).toEqual({available:false,quoteFresh:false,tickAgeMs:null});
+    expect(body.coverage.depth.active).toBe(0);
     expect(body.hub.uptimeSec).toBeGreaterThanOrEqual(0);
     expect(body.sources.map((s) => s.source)).toEqual([
       "coinbase_spot",
       "coinbase_book",
+      "binance_trades",
+      "bybit_trades",
       "binance",
       "binance_liq",
       "bybit",
@@ -207,7 +212,7 @@ describe("Hub HTTP API (feeds off)", () => {
     });
     expect(state.candles).toEqual({ M1: [], M5: [], M15: [], H1: [], D1: [] });
     expect(state.vwap).toEqual({ M1: [], M5: [], M15: [], H1: [], D1: [] });
-    expect(state.health).toHaveLength(14);
+    expect(state.health).toHaveLength(16);
     expect(state.settings.chartTf).toBe("M5");
     expect(state.settings.risk.balance).toBe(10_000);
   });
@@ -332,7 +337,7 @@ describe("Hub WebSocket /ws", () => {
     if (snapshot.type === "snapshot") {
       expect(snapshot.data.symbol).toBe("BTCUSD");
       expect(snapshot.data.reference).toBeNull();
-      expect(snapshot.data.health).toHaveLength(14);
+      expect(snapshot.data.health).toHaveLength(16);
     }
 
     const health = await json<{ wsClients: number }>(await fetch(`${base}/api/health`));
@@ -396,7 +401,7 @@ describe("Hub WebSocket /ws", () => {
       expect(patch.data.lastCandles).toEqual({});
       expect(patch.data.lastVwap).toEqual({ M1: null, M5: null, M15: null, H1: null, D1: null });
       expect(patch.data.regimeTags).toEqual([]);
-      expect(patch.data.health).toHaveLength(14);
+      expect(patch.data.health).toHaveLength(16);
     }
     const patches = client.messages.filter((m) => m.type === "patch");
     expect(patches.length).toBeLessThanOrEqual(2);

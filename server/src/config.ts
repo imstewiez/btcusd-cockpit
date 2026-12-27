@@ -82,9 +82,9 @@ export const config: AppConfig = {
 
 /** Freshness windows (ms) for switching/filtering derived values. */
 export const FRESH = {
-  spotMs: 10_000,
+  spotMs: 5_000,
   perpMs: 15_000,
-  flowStaleMs: 12_000,
+  flowStaleMs: 5_000,
   dvolMs: 20_000,
   oiSampleMs: 30_000,
 } as const;

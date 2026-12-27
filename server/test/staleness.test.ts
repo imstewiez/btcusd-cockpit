@@ -207,7 +207,12 @@ describe("Hub withholds derived metrics when feeds go stale or reconnect", () =>
       expect(fresh.book).not.toBeNull();
       expect(fresh.book?.mid).toBeCloseTo(50_000, 6);
 
-      // +16s: Coinbase spot (15s) and Bybit (10s) are stale; book (30s) and Deribit (20s) still fresh.
+      // Spot and book expire before perpetual marks and DVOL.
+      expect(hub.buildSnapshot(T0 + 4999).book).not.toBeNull();
+      const staleSpot = hub.buildSnapshot(T0 + 5001);
+      expect(staleSpot.book).toBeNull();
+      expect(staleSpot.basis.spot).toBeNull();
+      expect(staleSpot.perp).not.toBeNull();
       const partial = hub.buildSnapshot(T0 + 16_000);
       expect(partial.reference).toBeNull();
       expect(partial.mt5Equivalent).toBeNull();
@@ -215,17 +220,17 @@ describe("Hub withholds derived metrics when feeds go stale or reconnect", () =>
       expect(partial.basis).toMatchObject({ spot: null, perpMark: null, abs: null, pct: null, ts: null });
       expect(partial.oi).toBeNull();
       expect(partial.funding).toBeNull();
-      expect(partial.book).not.toBeNull(); // 16s < 30s book window
+      expect(partial.book).toBeNull();
       expect(partial.dvol?.dvol).toBe(61.5); // 16s < 20s Deribit window
       const healthAt16 = Object.fromEntries(partial.health.map((s) => [s.source, s.status]));
       expect(healthAt16.coinbase_spot).toBe("stale");
       expect(healthAt16.bybit).toBe("stale");
-      expect(healthAt16.coinbase_book).toBe("ok");
+      expect(healthAt16.coinbase_book).toBe("stale");
       expect(healthAt16.deribit).toBe("ok");
       // Tags cannot use withheld inputs.
       expect(partial.regimeTags).toEqual([]);
 
-      // +31s: every time-based window has expired (book 30s, Deribit 20s).
+      // +31s: every seeded time-based window has expired.
       const expired = hub.buildSnapshot(T0 + 31_000);
       expect(expired.reference).toBeNull();
       expect(expired.basis.abs).toBeNull();
@@ -369,7 +374,7 @@ describe("Hub withholds derived metrics when feeds go stale or reconnect", () =>
       expect(live.previousDayHigh).toBe(50_500);
       expect(live.vwap).not.toBeNull();
 
-      // +16s: spot (15s window) is stale; refresh must not advance ts or values.
+      // +16s: spot is stale. Refresh must not advance ts or values.
       inner.refreshLevels(T0 + 16_000);
       const stale = hub.buildSnapshot(T0 + 16_000).levels;
       expect(stale.ts).toBe(T0);

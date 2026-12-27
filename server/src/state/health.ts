@@ -87,6 +87,7 @@ export class HealthRegistry {
         return { status: "stale", detail: "No valid data received yet" };
       }
       const age = now - e.lastMessageAt;
+      if (age < -2000) return { status: "stale", detail: "Timestamp ahead of local clock" };
       if (age > e.staleAfterMs) {
         return { status: "stale", detail: `No data for ${(age / 1000).toFixed(1)}s` };
       }

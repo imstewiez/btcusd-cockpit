@@ -17,6 +17,8 @@ export interface ReconnectingWsOptions {
   maxBackoffMs?: number;
   /** Terminate + reconnect if no pong is received across this window. */
   protocolPingIntervalMs?: number;
+  /** Oldest required channel's most recent validated payload. Pongs do not count. */
+  lastDataAt?: () => number;
   /** Rotate long-lived sockets (e.g. Binance 24h limit). */
   rotationMs?: number;
 }
@@ -210,8 +212,9 @@ export class ReconnectingWs {
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.pingTimer = setInterval(() => {
       if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
-      if (this.missedPongs >= 2) {
-        this.lastCloseDetail = "protocol ping timeout";
+      const stalled = this.opts.lastDataAt && Date.now() - this.opts.lastDataAt() > 30_000;
+      if (stalled || this.missedPongs >= 2) {
+        this.lastCloseDetail = stalled ? "market data timeout" : "protocol ping timeout";
         try {
           ws.terminate();
         } catch {

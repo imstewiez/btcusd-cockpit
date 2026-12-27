@@ -1,6 +1,8 @@
 import { computeSessionLevels, priceChangePct } from "../../shared/indicators";
 import { computeRegimeTags } from "../../shared/regime";
-import { TIMEFRAMES } from "../../shared/timeframes";
+import { TIMEFRAMES, TF_SECONDS, floorToTimeframe } from "../../shared/timeframes";
+import { activeBooks, VENUES } from "../../shared/liquidity";
+import { tickSpread } from "../../shared/research";
 import type {
   AggregateOiState,
   BasisState,
@@ -158,6 +160,7 @@ export class Hub {
   private readonly db: CockpitDb;
   readonly research: ResearchLog;
   private readonly candles = new CandleStore();
+  private confirmedClose = new Map<Timeframe, number>();
   private readonly flow = new FlowTracker();
   private readonly oiTracker = new OiTracker();
   private readonly aggregateOiTracker = new OiTracker();
@@ -221,8 +224,10 @@ export class Hub {
   }
 
   private registerHealth(): void {
-    this.health.register("coinbase_spot", "Coinbase spot", 15_000);
-    this.health.register("coinbase_book", "Coinbase book", 30_000);
+    this.health.register("coinbase_spot", "Coinbase spot", 5_000);
+    this.health.register("coinbase_book", "Coinbase book", 5_000);
+    this.health.register("binance_trades", "Binance executions", 5_000);
+    this.health.register("bybit_trades", "Bybit executions", 5_000);
     this.health.register("binance", "Binance futures", 10_000);
     this.health.register("binance_liq", "Binance liq", null);
     this.health.register("bybit", "Bybit linear", 10_000);
@@ -453,8 +458,8 @@ export class Hub {
 
   private flowSource(): "binance" | "bybit" | null {
     const now = Date.now();
-    if (this.health.isFresh("binance", now)) return "binance";
-    if (this.health.isFresh("bybit", now)) return "bybit";
+    if (this.health.isFresh("binance_trades", now)) return "binance";
+    if (this.health.isFresh("bybit_trades", now)) return "bybit";
     return null;
   }
 
@@ -484,6 +489,7 @@ export class Hub {
     const now = Date.now();
     const twoSided = t.bid !== null && t.ask !== null && t.bid > 0 && t.ask >= t.bid;
     const mid = twoSided ? ((t.bid as number) + (t.ask as number)) / 2 : t.price;
+    if (t.ts != null && (t.ts > now + 2000 || now - t.ts > FRESH.spotMs)) return;
     const ts = Math.min(now, t.ts ?? now);
     if (this.spot && this.spot.ts > ts) return;
     this.spot = { mid, bid: t.bid, ask: t.ask, price: t.price, ts };
@@ -502,8 +508,8 @@ export class Hub {
 
   private onDeribit(msg: DeribitMsg): void {
     const now = Date.now();
-    if (msg.channel === "dvol") this.dvol = { value: msg.volatility, ts: now };
-    else this.expiry = { price: msg.price, ts: now };
+    if (msg.channel === "dvol") this.dvol = { value: msg.volatility, ts: Math.min(now,msg.ts) };
+    else this.expiry = { price: msg.price, ts: Math.min(now,msg.ts) };
     this.markDirty();
   }
 
@@ -513,12 +519,16 @@ export class Hub {
 
   private onHistory(tf: Timeframe, hist: RestCandle[], requestedAt=Date.now()): void {
     if (this.stopped) return;
+    for (const bar of hist) {
+      const end = (bar.time + TF_SECONDS[tf]) * 1000;
+      if (end <= requestedAt && end > (this.confirmedClose.get(tf) ?? 0)) this.confirmedClose.set(tf, end);
+    }
     try { this.research.bars(tf,hist,requestedAt); }
     catch(err){ this.logger.warn(`journal error: ${errorMessage(err)}`); }
     const changed = this.candles.applyBackfill(tf, hist, Date.now());
     this.logger.debug(`backfill ${tf}: ${hist.length} bars merged`);
     try {
-      // Republish finalized closes even if REST matches the server: a coalesced
+      // Republish finalized closes even if REST matches the server. A
       // coalesced patch may have skipped the last tick before a rollover.
       // Revisions to the shared VWAP anchor also change other intraday charts.
       for (const target of TIMEFRAMES) {
@@ -566,7 +576,7 @@ export class Hub {
 
   private buildFlow(now: number): FlowState {
     const src = this.flow.source;
-    const healthSource = src === "bybit" ? "bybit" : "binance";
+    const healthSource = src === "bybit" ? "bybit_trades" : "binance_trades";
     const label = src !== null ? (FLOW_SOURCE_LABELS[src] ?? src) : "";
     return this.flow.snapshot(now, { sourceLabel: label, healthSource });
   }
@@ -575,8 +585,8 @@ export class Hub {
     if (flow.ts === null) return false;
     if (now - flow.ts > FRESH.flowStaleMs) return false;
     const src = this.flow.source;
-    if (src === "binance") return this.health.isFresh("binance", now);
-    if (src === "bybit") return this.health.isFresh("bybit", now);
+    if (src === "binance") return this.health.isFresh("binance_trades", now);
+    if (src === "bybit") return this.health.isFresh("bybit_trades", now);
     return false;
   }
 
@@ -1022,8 +1032,33 @@ export class Hub {
   private getBook(now: number): BookState | null {
     if (!this.health.isFresh("coinbase_book", now)) return null;
     const book = this.book.getState(now);
-    if (!book || now - book.ts > 30_000) return null;
+    if (!book || now - book.ts >= 5_000 || book.ts > now + 2000) return null;
     return book;
+  }
+
+  /** Process liveness and fresh market observations are separate checks. */
+  coverage(now: number) {
+    const grid = this.depth.state(now, this.getBook(now));
+    const books = activeBooks(grid, "All", now);
+    const flow = this.buildFlow(now);
+    const ref = this.buildReference(now);
+    const tape = this.tape.snapshot(now);
+    return {
+      spot: ref?.kind === "spot" ? { ageMs: now-ref.ts, fresh: now-ref.ts < 5000 } : null,
+      broker: {
+        available: this.mt5.available, quoteFresh: tickSpread(this.mt5, now) !== null,
+        tickAgeMs: this.mt5.tick ? now-this.mt5.tick.ts : null
+      },
+      depth: { active: books.length, configured: VENUES.length, excluded: grid?.excluded,
+        agesMs: Object.fromEntries(books.map(b=>[b.source,now-b.ts])) },
+      spotMinute: this.health.isFresh("coinbase_book",now) && !tape.partial && now-(tape.recent[0]?.ts??0)<5000,
+      perpMinute: this.isFlowFresh(now,flow) && flow.windows["1m"].ready,
+      candles: Object.fromEntries(TIMEFRAMES.map(tf=>{
+        const closedAt = this.confirmedClose.get(tf) ?? null;
+        const expected = floorToTimeframe(now-15000,tf);
+        return [tf, { closedAt, current: closedAt !== null && closedAt >= expected }];
+      })),
+    };
   }
 
   buildSnapshot(now = Date.now()): DashboardState {

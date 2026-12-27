@@ -3,6 +3,12 @@
 Durable record of scope and design decisions. Newest decisions are kept alongside the
 original operator agreements so future sessions do not lose context.
 
+## Feed reliability · 2026-12-27
+
+- Separate broker tick and sidecar readiness. The health endpoint reports per-input coverage independently from hub liveness. A responsive transport cannot keep a required market channel fresh.
+- Check perpetual executions independently from mark prices and REST tickers. Withhold spot quotes, depth and flow after five seconds. Ignore invalid, delayed or future-dated execution updates.
+- Unchanged book and tape objects may be omitted on WebSocket patches. Require a fresh snapshot on connection and after missed stale frames. Disconnect slow consumers before queues grow unbounded.
+
 ## Decision support and testing · 2026-12-27
 
 - Keep entry, invalidation and target as user-selected simulations. The 14-bar simple mean of true range sets the distance to invalidation. The objective uses 1.5 times that distance. Net R divides net price movement by modeled risk including costs. No order routing or broker writes.

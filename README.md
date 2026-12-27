@@ -101,9 +101,10 @@ URLs are fixed in `server/src/config.ts` for the verified public endpoints.
 
 | Health key | Venue / channels | Used for | Stale after |
 | --- | --- | --- | --- |
-| `coinbase_spot` | Coinbase Advanced Trade WS: `ticker`, `market_trades`, `heartbeats` | Canonical spot reference mid (BTC-USD); spot candles built server-side from live trades | 15 s |
+| `coinbase_spot` | Coinbase Advanced Trade WS | BTC-USD reference and live candles | 5 s |
+| `binance_trades`, `bybit_trades` | Perpetual execution feeds | Independent flow failover, unaffected by mark or REST updates | 5 s |
 | `kraken` | Kraken WebSocket v2 best bid and offer | Independent USD quotes and BTC fallback | 10 s |
-| `coinbase_book` | Coinbase Exchange WS `level2_batch` full book, separate `matches` messages on the same connection | Bands, top levels, price profile, sampled history and captured trades | 30 s for bands, 5 s for chart depth, recent fills hidden after 15 s without a match |
+| `coinbase_book` | Coinbase Exchange WS `level2_batch` and `matches` | Bands, top levels, price profile, sampled history and captured trades | 5 s for depth, recent fills hidden after 15 s without a match |
 | `binance` | Binance USD-M routed WS: `aggTrade`, `markPrice@1s`, `!forceOrder@arr` | Primary taker flow; mark-price/funding fallback; liquidations | 10 s |
 | `binance_liq` | Binance `forceOrder` events (BTCUSDT only) | Observed long/short liquidations | event-driven (`null`) |
 | `bybit` | Bybit V5 linear WS `tickers` + `publicTrade` + REST tickers poll every 5 s | Perp mark, open interest, funding, OI samples, flow failover | 10 s |
@@ -129,7 +130,7 @@ Freshness rules:
   - perp stale → no perp mark, basis, funding or OI; reference falls back to spot only;
   - OI is withheld when its latest sample is older than 30 s; DVOL is withheld when its own
     sample is older than 20 s (expiry updates cannot keep stale DVOL alive);
-  - book stale (or last book state >30 s old) → depth bands/levels withheld and the card shows
+  - book stale (or last book state ≥5 s old) → depth bands/levels withheld and the card shows
     a STALE banner; DVOL shows STALE/WAITING and its value is withheld when Deribit is stale;
   - empty/null-only Bybit deltas never refresh Bybit's timestamp; REST snapshots are
     authoritative and clear absent fields.
@@ -229,7 +230,7 @@ Hub binds `127.0.0.1:8787` by default.
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /api/context` | Independent source statuses, delayed and recent asset series, selected headlines and release calendar. While refreshing, available data returns immediately. |
-| `GET /api/health` | Hub memory, uptime, event-loop lag percentiles, feed health, backfill flags, WS client count |
+| `GET /api/health` | Hub liveness, memory, uptime, loop lag, sources and clients. Check `coverage` for MT5 tick freshness, book ages, flow availability and REST-confirmed candle closes. |
 | `GET /api/state` | Fresh full `DashboardState` (reference, basis, levels, flow, OI, aggregate OI, funding, funding overview, long/short ratios, Deribit options, Fear & Greed, DVOL, liquidations, book, tags, health, settings, MT5, candles/VWAP) |
 | `GET /api/candles?tf=M1\|M5\|M15\|H1\|D1` | Candles + VWAP for one timeframe (400 if invalid) |
 | `GET /api/depth-history?scope=All&since=0` | Up to two hours of sampled walls after a Unix millisecond cursor. Scope accepts All, USD, USDT or an exchange name. |

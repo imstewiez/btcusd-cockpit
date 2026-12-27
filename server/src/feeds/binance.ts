@@ -21,7 +21,7 @@ export interface BinanceFeedOptions {
   onLiquidation: (liq: Liquidation) => void;
 }
 
-const SOURCES = ["binance", "binance_liq"];
+const SOURCES = ["binance", "binance_liq", "binance_trades"];
 
 /**
  * Binance USD-M futures market feed on the 2026 routed endpoint
@@ -30,17 +30,22 @@ const SOURCES = ["binance", "binance_liq"];
  */
 export class BinanceFeed {
   private ws: ReconnectingWs;
+  private lastMark = 0;
+  private lastTrade = 0;
 
   constructor(private readonly opts: BinanceFeedOptions) {
     const { logger, health } = opts;
     this.ws = new ReconnectingWs({
       name: "binance-usdm",
+      lastDataAt: () => Math.min(this.lastMark, this.lastTrade),
       url: opts.url,
       logger,
       handshakeTimeoutMs: 15_000,
       rotationMs: 24 * 3_600_000,
       onOpen: (ws) => {
+        this.lastMark = this.lastTrade = Date.now();
         health.setOpen("binance");
+        health.setOpen("binance_trades");
         health.setOpen("binance_liq");
         ws.send(
           JSON.stringify({
@@ -79,12 +84,15 @@ export class BinanceFeed {
     const event = data.e;
     if (event === "aggTrade") {
       const trade = parseBinanceAggTrade(msg, this.opts.symbol);
-      if (!trade) return;
+      if (!trade || now - trade.ts > 5000 || trade.ts > now + 2000) return;
+      this.lastTrade = now;
+      health.beat("binance_trades", { receivedAt: now, latencyMs: now - trade.ts });
       health.beat("binance", { receivedAt: now, latencyMs: Math.min(60_000, Math.max(0, now - trade.ts)) });
       this.opts.onAggTrade(trade);
     } else if (event === "markPriceUpdate") {
       const mark = parseBinanceMarkPrice(msg, this.opts.symbol);
-      if (!mark) return;
+      if (!mark || now - mark.ts > 10000 || mark.ts > now + 2000) return;
+      this.lastMark = now;
       health.beat("binance", { receivedAt: now, latencyMs: Math.min(60_000, Math.max(0, now - mark.ts)) });
       this.opts.onMark(mark);
     } else if (event === "forceOrder") {

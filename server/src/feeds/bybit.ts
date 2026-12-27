@@ -14,7 +14,7 @@ import type { HealthRegistry } from "../state/health";
 import { ReconnectingWs } from "../ws-client";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
-const SOURCES = ["bybit", "bybit_liq"];
+const SOURCES = ["bybit", "bybit_liq", "bybit_trades"];
 
 export interface BybitFeedOptions {
   url: string;
@@ -34,17 +34,22 @@ export interface BybitFeedOptions {
 export class BybitFeed {
   private ws: ReconnectingWs;
   private pingTimer: NodeJS.Timeout | null = null;
+  private lastTicker = 0;
+  private lastTrade = 0;
 
   constructor(private readonly opts: BybitFeedOptions) {
     const { logger, health } = opts;
     this.ws = new ReconnectingWs({
       name: "bybit-linear",
+      lastDataAt: () => Math.min(this.lastTicker, this.lastTrade),
       url: opts.url,
       logger,
       handshakeTimeoutMs: 15_000,
       rotationMs: 24 * 3_600_000,
       onOpen: (ws) => {
+        this.lastTicker = this.lastTrade = Date.now();
         health.setOpen("bybit");
+        health.setOpen("bybit_trades");
         health.setOpen("bybit_liq");
         ws.send(
           JSON.stringify({
@@ -110,14 +115,17 @@ export class BybitFeed {
 
     if (msg.topic === `tickers.${opts.symbol}`) {
       const parsed = parseBybitTicker(msg, opts.symbol);
-      if (!parsed) return;
+      if (!parsed || now - parsed.ts > 10000 || parsed.ts > now + 2000) return;
+      this.lastTicker = now;
       health.beat("bybit", { receivedAt: now });
       opts.onTicker(parsed);
       return;
     }
     if (msg.topic === `publicTrade.${opts.symbol}`) {
-      const trades = parseBybitTrades(msg, opts.symbol);
+      const trades = parseBybitTrades(msg, opts.symbol).filter(t => now - t.ts <= 5000 && t.ts <= now + 2000);
       if (trades.length === 0) return;
+      this.lastTrade = now;
+      health.beat("bybit_trades", { receivedAt: now, latencyMs: now - trades.at(-1)!.ts });
       health.beat("bybit", { receivedAt: now });
       opts.onTrades(trades);
       return;

@@ -40,6 +40,7 @@ export class CoinbaseSpotFeed {
     let opened = false;
     this.ws = new ReconnectingWs({
       name: "coinbase-spot",
+      lastDataAt: () => Math.min(this.lastTickerAt, this.lastTradesAt),
       url: opts.url,
       logger,
       handshakeTimeoutMs: 15_000,
@@ -81,7 +82,7 @@ export class CoinbaseSpotFeed {
     if (msg.channel === "ticker") {
       const ticker = parseCoinbaseTicker(msg, PRODUCT);
       if (!ticker) return;
-      if (ticker.ts !== null && (now - ticker.ts > SPOT_TTL || ticker.ts > now + 5_000)) return;
+      if (ticker.ts !== null && (now - ticker.ts > 5000 || ticker.ts > now + 2000)) return;
       this.lastTickerAt = now;
       health.beat("coinbase_spot", {
         receivedAt: now,
@@ -140,15 +141,20 @@ export class CoinbaseBookFeed {
     const { logger, health } = opts;
     this.ws = new ReconnectingWs({
       name: "coinbase-book",
+      lastDataAt: () => this.lastDepth,
       url: opts.url,
       logger,
       handshakeTimeoutMs: 15_000,
       rotationMs: 24 * 3_600_000,
       onOpen: (ws) => {
         health.setOpen("coinbase_book");
+        this.initialized = false;
+        this.lastDepth = Date.now();
         ws.send(JSON.stringify({ type: "subscribe", product_ids: [PRODUCT], channels: ["level2_batch","matches"] }));
       },
-      onMessage: (raw) => this.handle(raw),
+      onMessage: (raw, ws) => {
+        if (!this.handle(raw)) ws.terminate();
+      },
       onClose: (_code, detail) => health.setReconnecting(["coinbase_book"], detail),
       onReconnecting: ({ detail }) => health.setReconnecting(["coinbase_book"], detail),
     });
@@ -162,34 +168,46 @@ export class CoinbaseBookFeed {
     this.ws.stop();
   }
 
-  private handle(raw: string): void {
+  private initialized = false;
+  private lastDepth = 0;
+
+  private handle(raw: string): boolean {
     const now = Date.now();
     const msg = parseJson(raw);
-    if (!isRecord(msg)) return;
+    if (!isRecord(msg)) return false;
     const opts = this.opts;
     const { health } = opts;
 
     if (msg.type === "match" || msg.type === "last_match") {
       if (msg.product_id === PRODUCT) opts.onMatch?.(msg,now);
-      return;
+      return true;
     }
     if (msg.type === "snapshot") {
       const snap = parseCoinbaseBookSnapshot(msg, PRODUCT);
-      if (!snap) return;
+      if (!snap || !snap.bids.length || !snap.asks.length ||
+          !Array.isArray(msg.bids) || snap.bids.length !== msg.bids.length ||
+          !Array.isArray(msg.asks) || snap.asks.length !== msg.asks.length) return false;
+      this.initialized = true;
+      this.lastDepth = now;
       health.beat("coinbase_book", { receivedAt: now });
       opts.onSnapshot(snap, now);
-      return;
+      return true;
     }
     if (msg.type === "l2update") {
       const changes = parseCoinbaseBookUpdate(msg, PRODUCT);
-      if (!changes) return;
-      health.beat("coinbase_book", { receivedAt: now });
-      opts.onUpdate(changes, now);
-      return;
+      const ts = typeof msg.time === "string" ? Date.parse(msg.time) : NaN;
+      if (!this.initialized || !changes || !Array.isArray(msg.changes) || changes.length !== msg.changes.length ||
+          !Number.isFinite(ts) || now-ts > 5000 || ts > now+2000) return false;
+      this.lastDepth = now;
+      health.beat("coinbase_book", { receivedAt: now, latencyMs: now-ts });
+      opts.onUpdate(changes, Math.min(now, ts));
+      return true;
     }
     if (msg.type === "error") {
       opts.logger.warn(`coinbase book error: ${String(msg.message ?? msg.reason ?? "unknown")}`);
+      return false;
     }
+    return true;
   }
 }
 

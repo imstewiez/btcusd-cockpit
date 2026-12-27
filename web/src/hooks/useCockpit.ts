@@ -130,6 +130,8 @@ export function useCockpit(): CockpitView {
     let reconnectTimer: number | null = null;
     let pingTimer: number | null = null;
     let attempt = 0;
+    let synchronized = false;
+    let lastServerTime = 0;
     let dataReceived = Date.now();
 
     const clearTimers = (): void => {
@@ -159,16 +161,30 @@ export function useCockpit(): CockpitView {
       try {
         msg = JSON.parse(String(ev.data)) as ServerMessage;
       } catch {
+        ws?.close();
         return;
       }
       const now = Date.now();
+      if (!synchronized && msg.type !== "snapshot") return;
       if (msg.type === "snapshot" || msg.type === "patch") {
-        // A tab resuming after sleep can receive a backlog before fresh quotes.
-        if (now - msg.data.serverTime > 5000) return;
+        // A patch may omit unchanged books, tape or settings. Once we miss
+        // a frame, no later patch can repair the stream without a snapshot.
+        const ts = msg.data.serverTime;
+        if (!Number.isFinite(ts) || now-ts > 5000 || ts-now > 2000 || ts < lastServerTime) {
+          synchronized = false;
+          setConnected(false);
+          ws?.close();
+          return;
+        }
+        lastServerTime = ts;
         dataReceived = now;
         setLastMessageAt(now);
       }
       if (msg.type === "snapshot") {
+        synchronized = true;
+        attempt = 0;
+        setReconnectAttempt(0);
+        setConnected(true);
         const d = msg.data;
         setView({ snapshot: d, candles: cloneCandles(d.candles), vwap: cloneVwap(d.vwap) });
         setDataVersion((v) => v + 1);
@@ -205,16 +221,15 @@ export function useCockpit(): CockpitView {
         return;
       }
       ws = socket;
+      synchronized = false;
+      lastServerTime = 0;
       dataReceived = Date.now();
       socket.onopen = () => {
         if (disposed || ws !== socket) {
           socket.close();
           return;
         }
-        attempt = 0;
-        setReconnectAttempt(0);
         setLastMessageAt(null);
-        setConnected(true);
         if (pingTimer !== null) window.clearInterval(pingTimer);
         const sendPing = (): void => {
           if (ws === socket && socket.readyState === WebSocket.OPEN) {
@@ -226,7 +241,7 @@ export function useCockpit(): CockpitView {
         pingTimer = window.setInterval(sendPing, 5_000);
       };
       socket.onmessage = (ev) => {
-        if (ws === socket) handleMessage(ev);
+        if (ws === socket && socket.readyState === WebSocket.OPEN) handleMessage(ev);
       };
       socket.onerror = () => {
         if (ws !== socket) return;

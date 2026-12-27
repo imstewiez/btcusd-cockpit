@@ -8,7 +8,7 @@ import type { FastifyInstance } from "fastify";
 import { WebSocket, WebSocketServer } from "ws";
 import { TIMEFRAMES } from "../../shared/timeframes";
 import { SCOPES } from "../../shared/liquidity";
-import type { ClientMessage, ServerMessage, Timeframe } from "../../shared/types";
+import type { ClientMessage, ServerMessage, Timeframe, DashboardState } from "../../shared/types";
 import { config } from "./config";
 import { createContext } from "./context";
 import { Hub } from "./hub";
@@ -73,6 +73,12 @@ export async function createHubServer(opts: HubServerOptions = {}): Promise<HubS
     }
     for (const ws of clients.keys()) {
       if (ws.readyState === WebSocket.OPEN) {
+        // A lagging consumer must reconnect to a complete snapshot, never
+        // replay a long stale queue or silently drop differential updates.
+        if (ws.bufferedAmount > 1_048_576) {
+          ws.terminate();
+          continue;
+        }
         try {
           ws.send(text);
         } catch {
@@ -82,8 +88,16 @@ export async function createHubServer(opts: HubServerOptions = {}): Promise<HubS
     }
   };
 
+  let prior: Pick<DashboardState, "book" | "tape"> | undefined;
   hub.setHooks({
-    onPatch: (patch) => broadcast({ type: "patch", data: patch }),
+    onPatch: (patch) => {
+      const { book, tape } = patch;
+      const data = { ...patch };
+      if (prior && prior.book === book) delete data.book;
+      if (prior && prior.tape === tape) delete data.tape;
+      prior = { book:book ?? null, tape };
+      broadcast({ type: "patch", data });
+    },
     onCandles: (data) => broadcast({ type: "candles", data }),
   });
 
@@ -96,6 +110,7 @@ export async function createHubServer(opts: HubServerOptions = {}): Promise<HubS
       serverTime: now,
       symbol: config.symbol,
       hub: perf.snapshot(),
+      coverage: hub.coverage(now),
       sources: hub.health.snapshot(now),
       backfilled: hub.getBackfilled(),
       wsClients: clients.size,

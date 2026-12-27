@@ -60,7 +60,7 @@ export default function App() {
   const stats=live?day:null;
   const studies={tf,read:reads[tf],state,live,open};
   return <>
-    <TopBar page={page} open={open} now={now} live={live} online={online}/>
+    <TopBar page={page} open={open} now={now} live={live} online={online} state={state}/>
     <div className="container">
       {!online?<p className="warning" role="alert">Hub disconnected or stalled. Live values are hidden until the connection recovers.</p>:
        !live&&<p className="warning" role="alert">Coinbase spot offline. {state.reference?"Reference switched to "+state.reference.source+".":"No fresh reference."} The chart only shows historical Coinbase trades.</p>}

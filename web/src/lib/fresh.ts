@@ -19,6 +19,6 @@ export function flowFresh(state: DashboardState | null): boolean {
   if (!state) return false;
   const f = state.flow;
   if (f.ts === null) return false;
-  if (state.serverTime - f.ts > 12_000) return false;
+  if (state.serverTime - f.ts > 5_000 || f.ts > state.serverTime + 2_000) return false;
   return sourceLive(state, f.healthSource);
 }

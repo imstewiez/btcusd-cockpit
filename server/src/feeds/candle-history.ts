@@ -78,6 +78,9 @@ export class CoinbaseHistory {
         );
         const newest = page.at(-1);
         if (!newest) throw new Error("no usable bars");
+        if (!full && newest.time * 1000 !== floorToTimeframe(now,tf) - step) {
+          throw new Error("latest closed candle missing");
+        }
         // A sparse older bucket can be genuine. A truncated current page
         // cannot supply session levels or the rolling 24-hour comparison.
         if (full && remaining === CANDLE_LIMITS[tf] && end - newest.time * 1000 >= 2 * step) {

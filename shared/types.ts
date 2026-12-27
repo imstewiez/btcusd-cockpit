@@ -496,6 +496,8 @@ export interface DashboardState {
 }
 
 export interface StatePatch {
+  /** Omitted when unchanged. Explicit null clears unavailable depth. */
+  book?: BookState | null;
   liquidity?: LiquidityState;
   kraken: LiveQuote[];
   serverTime: number;
@@ -514,7 +516,6 @@ export interface StatePatch {
   options: OptionsState | null;
   fearGreed: FearGreedState | null;
   liquidations: LiquidationState;
-  book: BookState | null;
   depthSample?: DepthSample;
   tape?: TradeTape;
   regimeTags: RegimeTag[];

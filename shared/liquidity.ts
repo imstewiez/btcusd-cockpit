@@ -14,9 +14,9 @@ export const belongs=(name:string,scope:Scope)=>scope==="All"||scope===name||
   (scope==="USD"&&!isTether(name))||(scope==="USDT"&&isTether(name));
 
 export function activeBooks(state:LiquidityState|undefined,scope:Scope,now:number) {
-  if(!state||now-state.ts>2000)return [];
-  return Object.values(state.books).filter(b=>belongs(b.source,scope)&&now-b.ts<5000&&
-    (!isTether(b.source)||(state.fx&&now-state.fx.ts<15000)));
+  if(!state||!Number.isFinite(state.ts)||now-state.ts>2000||state.ts>now+2000)return [];
+  return Object.values(state.books).filter(b=>belongs(b.source,scope)&&now-b.ts<5000&&b.ts<=now+2000&&
+    (!isTether(b.source)||(state.fx&&now-state.fx.ts<15000&&state.fx.ts<=now+2000&&Number.isFinite(state.fx.rate)&&state.fx.rate>0)));
 }
 export function atPrice(p:DepthProfile,price:number,bid:boolean) {
   const idx=(bid?p.bid-price:price-p.ask)/p.step;

@@ -2,6 +2,11 @@
 
 Keep this current. One section per work session, newest on top.
 
+## Session 11 — 2026-12-27 · Reliability audit
+
+- Separated perpetual execution health from marks, added stalled channel recovery, validated Coinbase depth updates, tightened stale-data limits and added broker warnings and coverage diagnostics.
+- Reduced redundant WebSocket payloads and required a fresh snapshot after stale browser frames. Verified 285 tests, production build and 500 time-bounded Coinbase OHLCV comparisons. Broker tick was stale during the audit. Coinbase history also had a 25-bar gap on December 19.
+
 ## Session 10 — 2026-12-27 · Confirmations, scenarios and local testing
 
 - Added price-action markers and signed pressure comparisons, 5s and 30s execution charts, matched wall changes, executed volume and time-at-price profile, plus a timestamped review of the reference stream in docs/STREAM-REVIEW.md.

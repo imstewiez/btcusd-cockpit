@@ -1,5 +1,6 @@
 import { REGIME_THRESHOLDS } from "../../../shared/thresholds";
 import { tickSpread } from "../../../shared/research";
+import { fmtAgeMs } from "../lib/format";
 import type { Mt5SidecarInfo, RegimeTag } from "../../../shared/types";
 import { fmtNum, fmtPrice } from "../lib/format";
 
@@ -49,7 +50,7 @@ export function Mt5Card({ mt5 }: { mt5: Mt5SidecarInfo }) {
             </div>
           </div>
 
-          {!tick && <p className="lab-warn">MT5 quote stale or missing · excluded from planning</p>}
+          {!tick && <p className="lab-warn">MT5 quote excluded from planning · {mt5.tick?"Last tick "+fmtAgeMs(Date.now()-mt5.tick.ts)+" ago":"No tick"}</p>}
           {tick && (
             <div className="mt5-tick">
               <div>

@@ -92,7 +92,7 @@ export function OrderFlow({ state, open }: { state: DashboardState; open: Open }
       <div className="flow-caption"><span className="tone-up">Buyers <b>{fmtNum(buys,1)}%</b></span>
         <span className="tone-down"><b>{fmtNum(100-buys,1)}%</b> Sellers</span></div>
       <div className="flow-split"><i style={{width:buys+"%"}}/><i style={{width:100-buys+"%"}}/></div>
-      <div className="net"><span>{state.flow.healthSource==="binance"?"Binance":"Bybit"} · {w.ready ? key : "Partial "+Math.floor(w.coverageSec)+"s"}</span>
+      <div className="net"><span>{state.flow.healthSource.startsWith("binance")?"Binance":"Bybit"} · {w.ready ? key : "Partial "+Math.floor(w.coverageSec)+"s"}</span>
         <span>Net <b className={toneClass(w.deltaUsd)}>{fmtUsdCompact(w.deltaUsd,true)}</b></span>
       </div>
     </>}

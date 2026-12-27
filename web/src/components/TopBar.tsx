@@ -1,5 +1,7 @@
 import { Activity, ArrowDownRight, ArrowUpRight, ChartCandlestick, CircleHelp, Globe2, Layers, Newspaper, Bitcoin, Monitor } from "lucide-react";
 import type { DashboardState } from "../../../shared/types";
+import { tickSpread } from "../../../shared/research";
+import { fmtAgeMs } from "../lib/format";
 import type { DayStats } from "../../../shared/market";
 import type { Open, Page } from "../lib/terminal";
 import { fmtNum, fmtPctSigned, fmtSigned, fmtUsd, fmtUsdCompact, fmtUtcTime, toneClass } from "../lib/format";
@@ -21,17 +23,22 @@ const pages = [
   ["terminal","Terminal",ChartCandlestick], ["derivatives","Derivatives",Layers],
   ["markets","Markets",Globe2], ["news","News & events",Newspaper],
 ] as const;
-export function TopBar({ page, open, now, live, online }: { page: Page; open: Open; now: number; live: boolean; online: boolean }) {
+export function TopBar({ page, open, now, live, online, state }: { page: Page; open: Open; now: number; live: boolean; online: boolean; state:DashboardState }) {
+  const {mt5}=state;
+  const stale=online && tickSpread(mt5,Date.now())==null;
+  const broker=!mt5.available?"MT5 offline":mt5.tick?"MT5 stale":"MT5 no tick";
+  const details=stale?broker+(mt5.tick?" · last tick "+fmtAgeMs(Date.now()-mt5.tick.ts)+" ago":""):"MT5 account and broker quotes";
+  const degraded=state.health.some(h=>h.status!=="ok");
   return <header className="mast"><div className="container mast-inner">
     <Brand />
     <nav aria-label="Workspace">{pages.map(([key,label,Icon]) => <a key={key} href={"#" + key}
       aria-current={page === key ? "page" : undefined}><Icon size={17}/>{label}</a>)}</nav>
     <div className="utilities">
-      <button className={"feed-state " + (live ? "ok" : "")} onClick={() => open("feeds")} title="Data sources and session clocks">
-        <i/>{live ? "Live" : online ? "Spot offline" : "Connecting"}</button>
+      <button className={"feed-state " + (live && !degraded ? "ok" : "")} onClick={() => open("feeds")} title="Data sources and session clocks">
+        <i/>{live ? degraded?"Partial":"Spot live" : online ? "Spot offline" : "Connecting"}</button>
       <time>{fmtUtcTime(now)}</time>
       <span className="divider"/>
-      <button className="icon-btn" onClick={()=>open("mt5")} title="MT5 account and broker quotes" aria-label="MT5 account"><Monitor/></button>
+      <button className={stale?"broker-warning":"icon-btn"} onClick={()=>open("mt5")} title={details} aria-label={stale?details:"MT5 account"}>{stale?broker:<Monitor/>}</button>
       <button className="icon-btn" onClick={()=>open("guide")} aria-label="How to read Nexus" title="How to read Nexus"><CircleHelp/></button>
     </div>
   </div></header>;

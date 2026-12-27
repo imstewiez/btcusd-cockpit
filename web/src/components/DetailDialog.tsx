@@ -11,11 +11,16 @@ import { Comparison } from "./Comparison";
 import { LevelsDetail, PulseDetail } from "./Readout";
 import { Mt5Card } from "./SideRail";
 import { BookDepthCard } from "./Positioning";
+import { tickSpread } from "../../../shared/research";
+import { activeBooks,VENUES } from "../../../shared/liquidity";
 
 const titles={mt5:"Broker & reference",feeds:"Data sources & sessions",guide:"How to read Nexus",pulse:"What drives the trend?",levels:"Key levels & scenarios",flow:"Buyers and sellers"};
 type Props=Studies&{detail:Detail;close:()=>void;data:MarketContext|null;online:boolean;candles:DashboardState["candles"]};
 
 function Sources({state,data,online}:Props){
+  const now=Date.now();
+  const tick=online&&tickSpread(state.mt5,now)!=null;
+  const depth=online?activeBooks(state.liquidity,"All",now):[];
   return <div className="explain">
     <h3>Local market hours</h3>
     <dl>{ZONES.map(z=>{
@@ -23,6 +28,15 @@ function Sources({state,data,online}:Props){
       return <div key={z.id}><dt>{z.label}</dt><dd>{c.time} {z.session&&<span className={c.sessionOpen?"tone-up":"muted"}>{c.sessionOpen?"Open":"Closed"}</span>}</dd></div>;
     })}</dl>
     <p>Approximate weekday cash hours exclude holiday adjustments. Bitcoin trades around the clock.</p>
+    <h3>Broker and order books</h3>
+    <dl><div><dt>MT5 BTCUSD tick</dt><dd className={tick?"tone-up":"tone-warn-text"}>
+      {!online||!state.mt5.available?"Offline":tick?"Fresh":"Excluded"} · {state.mt5.tick?fmtAgeMs(now-state.mt5.tick.ts):"No tick"}
+    </dd></div><div><dt>Fresh spot books</dt><dd>{depth.length} / {VENUES.length}</dd></div>
+    {VENUES.map(([name])=>{
+      const b=depth.find(a=>a.source===name);
+      return <div key={name}><dt>{name}</dt><dd className={b?"tone-up":"tone-warn-text"}>
+        {b?fmtAgeMs(now-b.ts):online?state.liquidity?.excluded[name]??"Waiting":"Offline"}</dd></div>;
+    })}</dl>
     <h3>Trading feeds</h3>
     <p>Age is time since the hub’s last valid message. Lag compares the venue timestamp with local arrival when available. Quiet liquidation feeds can remain connected for long periods between events.</p>
     <dl>{state.health.map(h=><div key={h.source}><dt>{h.label}</dt><dd className={online&&h.status==="ok"?"tone-up":"tone-warn-text"}>

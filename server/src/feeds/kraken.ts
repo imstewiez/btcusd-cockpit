@@ -37,6 +37,7 @@ export class KrakenTicker {
     };
     this.socket = new ReconnectingWs({
       name: "kraken", url: "wss://ws.kraken.com/v2", logger: createLogger("kraken"),
+      lastDataAt: () => this.lastBtc,
       rotationMs: 86_400_000, protocolPingIntervalMs: 8000, minBackoffMs: 2500,
       onOpen: ws => {
         this.lastBtc = Date.now();

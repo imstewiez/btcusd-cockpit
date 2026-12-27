@@ -449,3 +449,32 @@
     font-size: 9px;
   }
 }
+.utilities .broker-warning {
+  color: #ffce82;
+  background: #2e241a;
+  border: 1px solid #79502a;
+  border-radius: 4px;
+  padding: 6px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (max-width: 1170px) {
+  .utilities time, .utilities .divider { display: none }
+}
+@media (min-width: 761px) and (max-width: 945px) {
+  .mast nav a svg { display: none }
+  .mast-inner { gap: 12px }
+  .utilities { gap: 6px }
+  .mast nav a { padding-inline: 5px }
+}
+@media (max-width: 480px) {
+  .utilities .broker-warning { font-size: 10px; padding: 5px }
+  .kv-sub { white-space: normal; overflow-wrap: anywhere }
+}
+@media (max-width: 375px) {
+  .feed-state { letter-spacing: 0; padding-inline: 4px; gap: 4px }
+  .brand .nexus-mark { width: 30px }
+  .brand svg { width: 68px }
+  .utilities { gap: 4px }
+}
