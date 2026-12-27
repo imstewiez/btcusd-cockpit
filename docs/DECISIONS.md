@@ -3,6 +3,10 @@
 Durable record of scope and design decisions. Newest decisions are kept alongside the
 original operator agreements so future sessions do not lose context.
 
+## Development resources · 2026-12-27
+
+Keep safety rules and current commands in AGENTS.md. Load historical [engineering notes](ENGINEERING.md) only for relevant work. Limit focused tests to one worker and lean validation to two. Separate incremental caches avoid mixing server and browser type information. Keep operator-specific effort settings local.
+
 ## Broker outage attribution · 2026-12-27
 
 Keep operator-reported maintenance local and time limited. Distinguish stale broker ticks from a missing bridge heartbeat. Only valid fresh ticks can restore broker pricing. The exchange reference and order books retain independent freshness checks.

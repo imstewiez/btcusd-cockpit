@@ -2,6 +2,10 @@
 
 Keep this current. One section per work session, newest on top.
 
+## Session 13 — 2026-12-27 · Development workflow
+
+- One main checkout, concise startup guide and on-demand engineering notes. Use `npm run --silent nexus` for current status. No runtime or feed changes. Both type checks and 288 tests passed with the lean workflow.
+
 ## Session 12 — 2026-12-27 · Broker status
 
 - Added broker status to coverage, the terminal and simulated spread labels. Added tests for notice scope, expiry, early recovery, a second pause, invalid quotes and unavailable MT5.

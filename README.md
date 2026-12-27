@@ -2,6 +2,14 @@
 
 Nexus is a local, read-only terminal for following Bitcoin price action, derivatives, cross-market moves and economic releases. The optional MetaTrader 5 integration reads broker information. Nexus cannot send orders or change the account.
 
+## Development shortcuts
+
+Run these from the existing checkout. None starts or restarts the hub.
+
+- `npm run --silent nexus` prints local Git state and a brief health snapshot. Git tracking reflects the last fetch. Source counts exclude the separately reported broker status.
+- `npm run --silent test:focus -- maintenance.test.ts` runs a filtered test with one worker. Replace the filename for other changes.
+- `npm run check:lean` checks both TypeScript projects with incremental caches and runs the full offline suite with at most two workers. Use `npm run check` for uncached type checks.
+
 ## From market data to a testable idea
 
 Start at [the local terminal](http://127.0.0.1:8787/#terminal). [The timestamped stream review](docs/STREAM-REVIEW.md) maps the trading concepts to Nexus features and records where the available data differs.

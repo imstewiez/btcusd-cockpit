@@ -9,7 +9,10 @@
     "start": "node --import tsx server/src/supervisor.ts",
     "test": "vitest run",
     "typecheck": "tsc -p server/tsconfig.json && tsc -p web/tsconfig.json",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test",
+    "nexus": "node scripts/nexus.mjs",
+    "test:focus": "vitest run --maxWorkers=1 --minWorkers=1 --reporter=dot",
+    "check:lean": "tsc -p server/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/nexus/server.tsbuildinfo && tsc -p web/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/nexus/web.tsbuildinfo && vitest run --maxWorkers=2 --minWorkers=1 --reporter=dot"
   },
   "dependencies": {
     "@fastify/static": "^8.2.0",
