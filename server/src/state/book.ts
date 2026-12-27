@@ -1,4 +1,4 @@
-import type { BookState, DepthBand, DepthLevel } from "../../../shared/types";
+import type { BookState, DepthBand, DepthLevel, DepthProfile, DepthSample } from "../../../shared/types";
 import type { BookChange, BookSnapshot } from "../normalize/parsers";
 
 export interface BandDef {
@@ -64,6 +64,7 @@ export class OrderBookTracker {
   private cached: BookState | null = null;
   private lastUpdateAt: number | null = null;
   private hasSnapshot = false;
+  readonly history: DepthSample[] = [];
 
   applySnapshot(snap: BookSnapshot, nowMs: number): void {
     this.bids.clear();
@@ -74,6 +75,7 @@ export class OrderBookTracker {
     this.lastUpdateAt = nowMs;
     this.dirty = true;
     this.cached = null;
+    this.lastComputeAt = 0;
   }
 
   applyChanges(changes: BookChange[], nowMs: number): void {
@@ -93,8 +95,16 @@ export class OrderBookTracker {
 
   getState(nowMs: number, minIntervalMs = 500): BookState | null {
     if (!this.hasSnapshot || this.bids.size === 0 || this.asks.size === 0) return null;
-    if (!this.cached || (this.dirty && nowMs - this.lastComputeAt >= minIntervalMs)) {
+    if (this.dirty && (!this.lastComputeAt || nowMs - this.lastComputeAt >= minIntervalMs)) {
       this.cached = this.compute(nowMs);
+      if (this.cached?.profile && nowMs - (this.history.at(-1)?.ts ?? -Infinity) >= 10_000) {
+        const {bid, ask, bids, asks, step} = this.cached.profile;
+        const strongest = (rows:number[], start:number, sign:number) =>
+          rows.slice(0,100).map((qty,i):[number,number] => [start - sign*i*step,sign*qty])
+            .filter(r => r[1] !== 0).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,18);
+        this.history.push({ts:this.cached.ts,levels:[...strongest(bids,bid,1),...strongest(asks,ask,-1)]});
+        if (this.history.length>720) this.history.shift();
+      }
       this.dirty = false;
       this.lastComputeAt = nowMs;
     }
@@ -110,6 +120,12 @@ export class OrderBookTracker {
     const mid = (bestBid + bestAsk) / 2;
     if (!(mid > 0)) return null;
     const spread = bestAsk - bestBid;
+    if (spread <= 0) return null;
+    const step = 5;
+    const profile: DepthProfile = {
+      step, bid: Math.floor(bestBid/step)*step, ask: Math.ceil(bestAsk/step)*step,
+      bids: new Array<number>(240).fill(0), asks: new Array<number>(240).fill(0),
+    };
 
     const bids: DepthLevel[] = [];
     const asks: DepthLevel[] = [];
@@ -117,6 +133,8 @@ export class OrderBookTracker {
     const askUsd = new Array<number>(BOOK_BANDS.length).fill(0);
 
     for (const [price, qty] of this.bids) {
+      const i = profile.bid/step - Math.floor(price/step);
+      if (i < profile.bids.length) profile.bids[i] = profile.bids[i]! + qty;
       const usd = price * qty;
       const dist = ((mid - price) / mid) * 100;
       const bi = bandIndex(dist);
@@ -124,6 +142,8 @@ export class OrderBookTracker {
       insertTop(bids, { price, qty, usd }, true);
     }
     for (const [price, qty] of this.asks) {
+      const i = Math.ceil(price/step) - profile.ask/step;
+      if (i < profile.asks.length) profile.asks[i] = profile.asks[i]! + qty;
       const usd = price * qty;
       const dist = ((price - mid) / mid) * 100;
       const ai = bandIndex(dist);
@@ -131,6 +151,9 @@ export class OrderBookTracker {
       insertTop(asks, { price, qty, usd }, false);
     }
 
+    for (const rows of [profile.bids,profile.asks]) {
+      for (let i=0;i<rows.length;i++) rows[i]=Math.round(rows[i]! * 1e8)/1e8;
+    }
     const bands: DepthBand[] = BOOK_BANDS.map((def, i) => {
       const b = bidUsd[i] as number;
       const a = askUsd[i] as number;
@@ -150,6 +173,7 @@ export class OrderBookTracker {
       healthSource: "coinbase_book",
       ts: this.lastUpdateAt ?? nowMs,
       mid,
+      profile,
       spread,
       bids,
       asks,

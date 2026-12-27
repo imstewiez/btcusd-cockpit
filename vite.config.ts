@@ -21,5 +21,6 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     target: "es2022",
+    rollupOptions: { output: { manualChunks: { chart: ["lightweight-charts"] } } },
   },
 });

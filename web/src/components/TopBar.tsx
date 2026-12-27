@@ -6,11 +6,13 @@ import { fmtNum, fmtPctSigned, fmtSigned, fmtUsd, fmtUsdCompact, fmtUtcTime, ton
 
 export function Brand() {
   return <a className="brand" href="#terminal" aria-label="Nexus terminal">
-    <svg aria-hidden="true" className="nexus-mark" width="42" viewBox="0 0 46 36" fill="currentColor">
-      <path d="M1 33 11 3h10l13 30H24L15.9 14 9.5 33Zm24-30h8.5L36 9l2-6h8L35.8 29Z"/>
-    </svg>
-    <svg role="img" aria-label="NEXUS" width="109" viewBox="0 0 115 18" fill="currentColor">
-      <path d="M0 17V1h4l12 11V1h4v16h-4L4 6v11Zm25-16h18v3.5H25zm0 6.3h16v3.4H25zm0 6.2h18V17H25zM46 1h5.3L57 6.4 62.7 1H68l-8.3 7.9L68.4 17h-5.6L57 11.5 51.2 17h-5.6l8.7-8.1ZM71 1h4v10q0 2.5 3 2.5h6q3 0 3-2.5V1h4v10.6q0 5.4-6.4 5.4h-7.2Q71 17 71 11.6Zm24 16v-3.5h14q1.6 0 1.6-1.5t-1.6-1.5h-9q-5 0-5-4.8Q95 1 100 1h14v3.5h-13.2q-1.7 0-1.7 1.4t1.7 1.4h9q5 0 5 4.9t-5 4.8Z"/>
+    <img className="nexus-mark" src="/nexus.svg" alt="" width="50" height="40"/>
+    <svg role="img" aria-label="NEXUS" width="118" viewBox="0 0 147 22" fill="currentColor">
+      <g transform="translate(4 0) skewX(-10)">
+        <path d="M0 21V1h5l14 13V1h5v20h-5L5 8v13Z M31 1h22v4H31zm0 8h19v4H31zm0 8h22v4H31z"/>
+        <path d="M58 1h7l19 20h-7zM58 21l8-8h6l-7 8zM70 9l8-8h7l-9 8z"/>
+        <path d="M90 1h5v13q0 3 3 3h8q3 0 3-3V1h5v13q0 7-7 7H97q-7 0-7-7Z M120 21v-4h16q2 0 2-2t-2-2h-10q-6 0-6-6t6-6h17v4h-16q-2 0-2 2t2 2h10q6 0 6 6t-6 6Z"/>
+      </g>
     </svg>
   </a>;
 }

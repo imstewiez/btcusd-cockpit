@@ -48,8 +48,11 @@ function applyPatch(
   view: { snapshot: DashboardState; candles: CandleMap; vwap: VwapMap },
   patch: StatePatch,
 ): { snapshot: DashboardState; candles: CandleMap; vwap: VwapMap } {
-  const { lastCandles, lastVwap, ...rest } = patch;
+  const { lastCandles, lastVwap, depthSample, ...rest } = patch;
   const snapshot: DashboardState = { ...view.snapshot, ...rest };
+  if(depthSample && depthSample.ts > (snapshot.depthHistory?.at(-1)?.ts ?? 0)) {
+    snapshot.depthHistory=[...(snapshot.depthHistory??[]).slice(-719),depthSample];
+  }
   let candles = view.candles;
   let vwap = view.vwap;
   let candlesCloned = false;

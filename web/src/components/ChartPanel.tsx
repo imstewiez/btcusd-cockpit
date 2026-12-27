@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CandlestickChart, ChevronDown, Expand, Minimize, RotateCcw, SlidersHorizontal, Timer, Zap, Check, CalendarClock, ChartLine } from "lucide-react";
+import { Layers, Orbit, PanelRight, CandlestickChart, ChevronDown, Expand, Minimize, RotateCcw, SlidersHorizontal, Timer, Zap, Check, CalendarClock, ChartLine } from "lucide-react";
 import { createChart, ColorType, CrosshairMode, LineStyle } from "lightweight-charts";
 import type { Time, UTCTimestamp } from "lightweight-charts";
 import type { Candle, Timeframe } from "../../../shared/types";
@@ -9,6 +9,9 @@ import type { ContextEvent } from "../../../shared/context";
 import { eventTime, levelsFor } from "../lib/terminal";
 import type { Studies } from "../lib/terminal";
 import { fmtCountdown, fmtNum, fmtPrice } from "../lib/format";
+import { Ladder, FlowDeck, FlowSummary } from "./Depth";
+import { paint } from "../lib/liquidity";
+import { sourceLive } from "../lib/fresh";
 import { VenueStrip } from "./LiveMarkets";
 
 type Props = Studies & {
@@ -22,15 +25,15 @@ const layerNames={
 };
 type Layer=keyof typeof layerNames;
 const colors={fast:"#ffbb62",slow:"#6cb1ff",vwap:"#bd97fc"};
-const up="#24d8a1", down="#ff6079";
+const up="#15ebc8", down="#ff4979";
 const utc=(n:number)=>n as UTCTimestamp;
-const volume=(bar:Candle)=>({time:utc(bar.time),value:bar.volume,color:bar.close>=bar.open?"#207863":"#914254"});
+const volume=(bar:Candle)=>({time:utc(bar.time),value:bar.volume,color:bar.close>=bar.open?"#139f9a99":"#d6437299"});
 const adjusted=(c:Candle,o:number)=>({time:utc(c.time),high:c.high+o,low:c.low+o,open:c.open+o,close:c.close+o});
 function mountChart(el:HTMLDivElement) {
   const chart=createChart(el,{
     autoSize:true,
-    layout:{ background:{type:ColorType.Solid,color:"#101317"},textColor:"#909aa8",fontFamily:"Inter, sans-serif",fontSize:11 },
-    grid:{vertLines:{color:"#1c2026"},horzLines:{color:"#20252b"}},
+    layout:{ background:{type:ColorType.Solid,color:"transparent"},textColor:"#8ca3c4",fontFamily:"Inter, sans-serif",fontSize:11 },
+    grid:{vertLines:{color:"#25375366"},horzLines:{color:"#23395877"}},
     rightPriceScale:{borderVisible:false,scaleMargins:{top:0.11,bottom:0.23},minimumWidth:76},
     timeScale:{borderVisible:false,timeVisible:true,secondsVisible:false,rightOffset:6,barSpacing:10,minBarSpacing:2,lockVisibleTimeRangeOnResize:true},
     crosshair:{ mode:CrosshairMode.Normal,vertLine:{color:"#737e89",labelBackgroundColor:"#373e49"},horzLine:{color:"#737e89",labelBackgroundColor:"#373e49"} },
@@ -55,7 +58,7 @@ function reset(plot:Plot,count:number) {
   const scale=plot.chart.timeScale();
   const bars=Math.min(count,Math.max(28,Math.round(scale.width()/10.5)));
   plot.chart.priceScale("right").applyOptions({autoScale:true});
-  scale.setVisibleLogicalRange({from:count-bars,to:count+Math.max(3,Math.round(bars*0.075))});
+  scale.setVisibleLogicalRange({from:count-bars,to:count+Math.max(3,Math.round(bars*0.205))});
 }
 type Marker = {x:number; events:ContextEvent[]};
 function locate(plot:Plot, rows:Candle[], tf:Timeframe, events:ContextEvent[]) {
@@ -76,7 +79,18 @@ function locate(plot:Plot, rows:Candle[], tf:Timeframe, events:ContextEvent[]) {
 
 export function ChartPanel(props:Props){
   const {state,tf,choose,read,live,rows,vwap,dataVersion,events,open}=props;
-  const [layers,setLayers]=useState({fast:true,slow:true,vwap:true,levels:true,volume:true,days:false,saved:true,events:true});
+  const [layers,setLayers]=useState({fast:true,slow:false,vwap:false,levels:false,volume:true,days:false,saved:true,events:true});
+  const [depth,showDepth]=useState(true);
+  const [fills,showFills]=useState(true);
+  const [heat,showHeat]=useState(true);
+  const [dom,showDom]=useState(true);
+  const [selected,highlight]=useState<number|null>(null);
+  const back=useRef<HTMLCanvasElement>(null);
+  const front=useRef<HTMLCanvasElement>(null);
+  const cursor=useRef<{x:number;y:number}|null>(null);
+  const book=props.online&&sourceLive(state,"coinbase_book")&&state.book&&state.serverTime-state.book.ts<5000?state.book:null;
+  const tape=book&&state.tape?.recent[0]&&state.serverTime-state.tape.recent[0].ts<15000?state.tape:null;
+  const depthProps={book,tape,now:state.serverTime,offset:state.settings.mt5Offset.basis};
   const [menu,setMenu]=useState(false);
   const [expanded,setExpanded]=useState(false);
   const [lineMode,setLineMode]=useState(false);
@@ -191,6 +205,49 @@ export function ChartPanel(props:Props){
     return ()=>{if(plot.current===p) lines.forEach(l=>series.removePriceLine(l));};
   },[lineMode,live,lv.sessionHigh,lv.sessionLow,lv.previousDayHigh,lv.previousDayLow,layers,saved,offset]);
 
+  useEffect(()=>{
+    const p=plot.current,el=host.current;
+    if(!p||!el) return;
+    let frame=0;
+    const scale=p.chart.timeScale();
+    const series=lineMode?p.area:p.candle;
+    const redraw=()=>{
+      cancelAnimationFrame(frame);
+      frame=requestAnimationFrame(()=>{
+        if(!back.current||!front.current||plot.current!==p)return;
+        paint(back.current,front.current,{
+          width:scale.width(),height:el.clientHeight-scale.height(),tf,offset,
+          y:price=>series.priceToCoordinate(price+offset),
+          x:sec=>scale.timeToCoordinate(utc(sec)),
+          book:depth?book:null,history:heat?state.depthHistory??[]:[],
+          prints:fills&&props.online?state.tape?.large??[]:[],
+          selected:dom&&book?selected:null,cursor:cursor.current,
+        });
+      });
+    };
+    const move=(e:PointerEvent)=>{
+      const rect=el.getBoundingClientRect();
+      cursor.current={x:e.clientX-rect.left,y:e.clientY-rect.top};
+      redraw();
+    };
+    const leave=()=>{cursor.current=null;redraw();};
+    const observer=new ResizeObserver(redraw);
+    observer.observe(el);
+    scale.subscribeVisibleLogicalRangeChange(redraw);
+    el.addEventListener("pointermove",move);
+    el.addEventListener("pointerleave",leave);
+    el.addEventListener("wheel",redraw);
+    redraw();
+    return ()=>{
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      if(plot.current===p)scale.unsubscribeVisibleLogicalRangeChange(redraw);
+      el.removeEventListener("pointermove",move);
+      el.removeEventListener("pointerleave",leave);
+      el.removeEventListener("wheel",redraw);
+    };
+  },[book,state.depthHistory,state.tape,depth,heat,dom,fills,selected,tf,lineMode,offset,props.online,last?.time,last?.high,last?.low,dataVersion,layers]);
+
   // HTML markers use the same time and price transforms as the plotted candles.
   useEffect(()=>{
     const p=plot.current;
@@ -231,7 +288,8 @@ export function ChartPanel(props:Props){
     };
   },[tf,events,layers,live,lineMode,dataVersion,read.support,read.resistance,read.rangeLow,read.rangeHigh,last?.time,last?.high,last?.low,offset]);
 
-  return <section className={"card chart-panel"+(expanded?" expanded":"")} aria-label="Bitcoin price chart">
+  return <div className={"market-stage"+(expanded?" enlarged":"")+(dom?" with-book":"")}>
+    <section className="card chart-panel" aria-label="Bitcoin price chart">
     <div className="chart-toolbar">
       <div className="tf-tabs" aria-label="Chart timeframe">{TIMEFRAMES.map(t=><button key={t} aria-pressed={t===tf}
         onClick={()=>choose(t)}>{TF_LABEL[t]}</button>)}</div>
@@ -243,12 +301,25 @@ export function ChartPanel(props:Props){
         {menu&&<div className="layer-list">{menuLayers.map(k=><button key={k} aria-pressed={layers[k]}
           onClick={()=>setLayers(s=>({...s,[k]:!s[k]}))}><span>{layers[k]&&<Check size={13}/>}</span>{layerNames[k]}</button>)}</div>}
       </div>
+      <div className="plot-toggles">
+        <button aria-pressed={depth} onClick={()=>showDepth(!depth)} title="Resting $5 price groups and observed depth history"><Layers/>Depth</button>
+        <button aria-pressed={fills} onClick={()=>showFills(!fills)} title="Largest captured Coinbase match per candle over the last hour"><Orbit/>Trades</button>
+        <button aria-pressed={dom} onClick={()=>showDom(!dom)} title="Toggle the order book"><PanelRight/>Book</button>
+      </div>
       <span className="spacer"/>
       {live && currentBar && <span className="candle-timer" title="Time left in the current candle"><Timer size={14}/>{tf==="D1"?countdown:countdown.slice(3)}</span>}
       <button className="icon-btn" title="Reset zoom and return to latest" aria-label="Reset chart" onClick={()=>plot.current&&reset(plot.current,rows.length)}><RotateCcw/></button>
       <button className="icon-btn" title={expanded?"Exit full screen":"Expand chart"} aria-label={expanded?"Exit full screen":"Expand chart"} onClick={()=>setExpanded(!expanded)}>{expanded?<Minimize/>:<Expand/>}</button>
     </div>
     <div className="legend">
+      {hover==null && depth && <button className="depth-key" onClick={()=>open("guide")} title="How to read the chart">
+        {book?<><span className="buy">Bids</span><span className="sell">Asks</span> $5 depth</>:"Depth offline"}
+      </button>}
+      {hover==null && depth && book && <button className="heat-toggle" aria-pressed={heat} onClick={()=>showHeat(!heat)}
+        title="Toggle sampled order history. Lines connect consecutive observations of the same price group.">
+        Heatmap {heat?Math.min(120,Math.floor((state.serverTime-(state.depthHistory?.[0]?.ts??state.serverTime))/60000))||"<1":"off"}{heat?"m":""}
+      </button>}
+      {hover==null && fills && <span className="trade-key" title="Largest observed trade per candle, up to 60 minutes">Large fills</span>}
       {hover!=null&&candle ? <><span>{eventTime(candle.time*1000)}</span>
         {(["open","high","low","close"] as const).map(k=><span key={k}>{k[0]?.toUpperCase()} <b>{fmtPrice(candle[k]+offset)}</b></span>)}</> :
         studies.map(([key,value])=>layers[key] && (tf!=="D1"||key!=="vwap") &&
@@ -256,7 +327,9 @@ export function ChartPanel(props:Props){
       {layers.volume&&candle&&<span>Vol <b>{fmtNum(candle.volume,2)} BTC</b></span>}
     </div>
     <div className="plot-frame">
+      <canvas className="liquidity" aria-hidden="true" ref={back}/>
       <div className="chart-canvas" ref={host} role="img" aria-label={"Coinbase BTC/USD " + TF_LABEL[tf] + " chart in UTC"}/>
+      <canvas className="liquidity foreground" aria-hidden="true" ref={front}/>
       {labels.map((l,i)=><div className={"plot-level"+(i===1 && labels[0] && l.y-labels[0].y<24?" below":"")} key={l.name}
         style={{top:l.y,color:l.color}}><span>{l.name} <strong>{fmtPrice(l.value)}</strong></span></div>)}
       {pins.map(pin=><button key={pin.x} style={{left:pin.x}} className="event-pin"
@@ -264,6 +337,10 @@ export function ChartPanel(props:Props){
         onClick={()=>open({events:pin.events})}>{pin.events.some(e=>e.kind==="macro")?<CalendarClock/>:<Zap/>}</button>)}
       {(error||!rows.length||!live||!currentBar) && <div className="plot-status">{error?"Unable to initialize chart":!rows.length?"Loading Coinbase candles…":!live?"Spot offline · Historical candles only":"Waiting for the next trade"}</div>}
     </div>
-    {props.online&&<VenueStrip state={state} open={open}/>}
-  </section>;
+    <FlowSummary {...depthProps}/>
+  </section>
+    {dom&&<Ladder {...depthProps} highlight={highlight}/>}
+    {!expanded&&<FlowDeck {...depthProps}/>}
+    {!expanded&&props.online&&<VenueStrip state={state} open={open}/>}
+  </div>;
 }

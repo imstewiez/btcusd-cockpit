@@ -54,6 +54,7 @@ import type {
   RestCandle,
 } from "./normalize/parsers";
 import { OrderBookTracker } from "./state/book";
+import { SpotTape } from "./state/tape";
 import { CandleStore } from "./state/candles";
 import { CockpitDb } from "./state/db";
 import { FLOW_SOURCE_LABELS, FlowTracker } from "./state/flow";
@@ -159,6 +160,7 @@ export class Hub {
   private readonly aggregateOiTracker = new OiTracker();
   private readonly liq = new LiquidationTracker();
   private readonly book = new OrderBookTracker();
+  private readonly tape = new SpotTape();
   private readonly kraken = new KrakenTicker(this.health, () => this.markDirty());
 
   private settings: Settings;
@@ -316,7 +318,12 @@ export class Hub {
       url: config.coinbaseBookUrl,
       logger: createLogger("coinbase-book"),
       health: this.health,
+      onMatch: (msg, now) => {
+        this.tape.ingest(msg, now);
+        this.markDirty();
+      },
       onSnapshot: (snap, now) => {
+        void this.tape.seed(config.coinbaseRestUrl);
         this.book.applySnapshot(snap, now);
         this.markDirty();
       },
@@ -1026,6 +1033,8 @@ export class Hub {
       fearGreed: this.buildFearGreed(now),
       liquidations: this.liq.snapshot(now),
       book: this.getBook(now),
+      depthHistory: this.book.history.slice(),
+      tape: this.tape.snapshot(now),
       regimeTags: this.regimeTags,
       health: this.health.snapshot(now),
       settings: this.settings,
@@ -1062,6 +1071,8 @@ export class Hub {
       fearGreed: this.buildFearGreed(now),
       liquidations: this.liq.snapshot(now),
       book: this.getBook(now),
+      depthSample: this.book.history.at(-1),
+      tape: this.tape.snapshot(now),
       regimeTags: this.regimeTags,
       health: this.health.snapshot(now),
       mt5: this.mt5,

@@ -37,7 +37,7 @@ export default function App() {
   const context=useContextData();
   const [detail,open]=useState<Detail|null>(null);
   const [page,setPage]=useState(route);
-  const [selected,choose]=useState<Timeframe|null>(null);
+  const [selected,choose]=useState<Timeframe|null>("M1");
   useEffect(()=>{
     function navigate(){setPage(route());open(null);window.scrollTo(0,0);}
     window.addEventListener("hashchange",navigate);

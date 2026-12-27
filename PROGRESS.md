@@ -2,6 +2,12 @@
 
 Keep this current. One section per work session, newest on top.
 
+## Session 8 — 2026-12-27 · Chart depth and trade prints
+
+- Replaced the previous top-level layout and logo. The main view now aligns resting orders, sampled history and actual fills with Coinbase candles. Added a linked ladder, spread, cumulative depth curve, spot volume comparison and trade tape.
+- Verified all four ladder groupings, the layer switches, row highlighting and expanded chart in Chrome. Inspected the terminal at desktop, tablet and phone widths.
+- Added regression tests for trade direction, deduplication, gaps, expiry, grouped and cumulative size, cancellations and crossed books. See the README for coverage and restart limits.
+
 ## Session 7 — 2026-12-27 · Nexus
 
 - Consolidated the existing dashboard, read-only broker integration and derivative analytics into the original checkout. Account details and the local database stay off GitHub.

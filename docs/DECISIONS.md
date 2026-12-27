@@ -3,6 +3,13 @@
 Durable record of scope and design decisions. Newest decisions are kept alongside the
 original operator agreements so future sessions do not lose context.
 
+## Liquidity and trade overlays · 2026-12-27
+
+- Start on one-minute candles with the current profile, observed depth history and executed trade circles enabled. All three use the chart's own coordinate transforms. Layer switches, zoom and grouping affect the browser only.
+- Compress the full Coinbase book into 240 outward-rounded $5 groups per side on the existing 500 ms processing interval. Withhold inverted books. Keep up to 720 compact snapshots, pass the history once on connection and merge subsequent samples by timestamp. Never infer past orders from candles or today's book.
+- Use the Coinbase Exchange matches channel for trade direction. Invert the exchange's maker side to identify the aggressor. Keep at most 20,000 recent matches for the rolling split and one peak per minute for the chart. Deduplicate live and REST matches by exchange ID. Do not mix the separate perpetual flow series into spot trades.
+- Keep market observations in memory. A restart loses earlier depth history. The bounded REST seed only restores actual trades. Trading remains entirely outside Nexus.
+
 ## Nexus terminal · 2026-12-27
 
 This section supersedes earlier layout, chart and polling descriptions.

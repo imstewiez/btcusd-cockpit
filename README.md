@@ -2,6 +2,15 @@
 
 Nexus is a local, read-only terminal for following Bitcoin price action, derivatives, cross-market moves and economic releases. The optional MetaTrader 5 integration reads broker information. Nexus cannot send orders or change the account.
 
+## Reading the liquidity chart
+
+The terminal opens on one-minute Coinbase BTC-USD candles. **Depth** shows current orders on the right edge, aligned with the candle price axis. Longer bars mean more BTC. Teal bids are rounded down and pink asks up to $5 boundaries. The two horizontal guides mark the largest visible group on each side within the captured profile, about $1,200 each way. The dollar distance is measured from the book midpoint. Orders can change or disappear before they trade.
+
+- **Heatmap** toggles the history behind the candles. The hub samples the 18 largest groups on each side among the nearest 100 groups about every ten seconds. History lasts up to two hours in memory and restarts with the hub. Blank space can mean no coverage. Lines connect adjacent samples of a group on the same side.
+- **Trades** shows the largest captured individual fill per candle from the last hour. Circle size reflects BTC size relative to the largest captured fill. Teal marks buyers taking offers and pink marks sellers hitting bids. Hover for size, price and UTC time. The tape uses [Coinbase Exchange matches](https://docs.cdp.coinbase.com/exchange/websocket-feed/channels) and up to five pages of [recent trades](https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-trades) on connection. Captures can be incomplete.
+- **Book** opens the price ladder. Hover a row to trace it onto the chart. The grouping button cycles through $5, $10, $25 and exact prices. Total adds the BTC between the best quote and that row. The manual MT5 offset shifts the displayed price after grouping. It does not turn Coinbase depth into broker depth.
+- **Resting vs traded** compares 20 nearby $5 groups per side with the last 60 seconds of captured aggressive volume. A partial label flags a short observation window or detected gaps. Hover the depth curve for cumulative size. The separate perpetual flow panel uses its own venue and time window.
+
 ## Quick start
 
 **Prerequisites:** Node.js 24+ (uses built-in `node:sqlite` and native `fetch`), npm, and a
@@ -43,7 +52,7 @@ options freshness). Tests use no live network feeds.
 ## Reading the terminal
 
 1. **Start on Terminal.** The large price is the Coinbase midpoint with any configured manual offset. Candles show trades. The 24-hour strip uses 288 complete five-minute candles through the most recent five-minute close. Missing history produces a dash.
-2. **Pick a timeframe.** The chart starts at the configured interval. Use 1m, 5m, 15m, 1H or 1D to change the view. Pan, zoom, hover for OHLC and use the reset arrow to return to the newest trade. The chart icon changes the drawing style. Indicators toggles EMA 20, EMA 50, session VWAP, volume, support, resistance, daily highs and lows, event pins and saved levels.
+2. **Pick a timeframe.** Use 1m, 5m, 15m, 1H or 1D to change the view. Pan, zoom, hover for OHLC and use the reset arrow to return to the newest trade. The chart icon changes the drawing style. Indicators toggles EMA 20, EMA 50, session VWAP, volume, support, resistance, daily highs and lows, event pins and saved levels.
 3. **Check Market pulse.** An uptrend means the last close is above EMA 20 and EMA 20 is above EMA 50. Reverse the order for a downtrend. Other orders are mixed. The dial shows 14-period RSI. Open the info panel for volatility (ATR), volume versus the prior 20 bars and exact prices. Only consecutive closed candles count.
 4. **Read Key levels.** A turning point needs two lower highs or higher lows on both sides, within 60 completed bars. A later close through the price invalidates it. If the nearest pivot is unavailable the panel uses the 20-bar extreme. View all shows the prices needed for the next close to leave that range.
 5. **Compare venues and flow.** The strip below the chart shows raw spot quotes, perpetual mark, basis and the age of the reference when the hub sent the update. Order flow splits aggressive trades by USD volume. Partial windows say how long they cover. Derivatives opens full venue-level charts, option strikes, funding, open interest, liquidation samples, order book and threshold rules.
@@ -74,7 +83,7 @@ URLs are fixed in `server/src/config.ts` for the verified public endpoints.
 | --- | --- | --- | --- |
 | `coinbase_spot` | Coinbase Advanced Trade WS: `ticker`, `market_trades`, `heartbeats` | Canonical spot reference mid (BTC-USD); spot candles built server-side from live trades | 15 s |
 | `kraken` | Kraken WebSocket v2 best bid and offer | Independent USD quotes and BTC fallback | 10 s |
-| `coinbase_book` | Coinbase Exchange WS: `level2_batch` full book | Condensed depth bands and top levels | 30 s |
+| `coinbase_book` | Coinbase Exchange WS `level2_batch` full book, separate `matches` messages on the same connection | Bands, top levels, price profile, sampled history and captured trades | 30 s for bands, 5 s for chart depth, recent fills hidden after 15 s without a match |
 | `binance` | Binance USD-M routed WS: `aggTrade`, `markPrice@1s`, `!forceOrder@arr` | Primary taker flow; mark-price/funding fallback; liquidations | 10 s |
 | `binance_liq` | Binance `forceOrder` events (BTCUSDT only) | Observed long/short liquidations | event-driven (`null`) |
 | `bybit` | Bybit V5 linear WS `tickers` + `publicTrade` + REST tickers poll every 5 s | Perp mark, open interest, funding, OI samples, flow failover | 10 s |

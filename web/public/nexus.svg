@@ -1,8 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 46 36">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 48" fill="none">
   <defs>
-    <linearGradient id="l" x1="0" x2="0.85" y1="0" y2="1">
-      <stop stop-color="#e0ff88"/><stop offset="1" stop-color="#9bf53f"/>
+    <linearGradient id="a" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#dfffff"/><stop offset=".42" stop-color="#53f9ff"/><stop offset="1" stop-color="#0282ff"/>
+    </linearGradient>
+    <linearGradient id="b" x1=".2" x2=".8" y1="1" y2="0">
+      <stop stop-color="#6954ff"/><stop offset=".55" stop-color="#478cff"/><stop offset="1" stop-color="#a9faff"/>
+    </linearGradient>
+    <linearGradient id="c" x1=".1" x2=".9" y1="0" y2="1">
+      <stop stop-color="#3d75ff"/><stop offset=".5" stop-color="#b8ffff"/><stop offset="1" stop-color="#15e0fa"/>
     </linearGradient>
   </defs>
-  <path fill="url(#l)" d="M.6 33 11.6 3H21L33.6 33H24L15.9 13.7 9 33ZM24.7 3H33l2.2 5.2L37 3h8.5L35.8 29.4Z"/>
+  <path fill="url(#a)" d="M1 43 14 7 28 1 16 35Z"/>
+  <path fill="#0c64c7" d="M16 35 28 1 25 21Z"/>
+  <path fill="url(#b)" d="M32 47 44 13 59 5 46 41Z"/>
+  <path fill="#443ae7" d="M32 47 35 27 44 13Z"/>
+  <path fill="url(#c)" d="M14 7 28 1 46 41 32 47Z"/>
+  <path fill="#fff" opacity=".58" d="M14 7 28 1 46 41 27 3Z"/>
+  <path fill="#fff" opacity=".5" d="M44 13 59 5 45 15 34 39Z"/>
 </svg>

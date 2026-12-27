@@ -36,6 +36,11 @@ function Sources({state,data,online}:Props){
 
 function Guide(){
   return <div className="explain">
+    <h3>Where are the orders?</h3>
+    <p>The bars along the chart’s right edge show current Coinbase orders. Teal bids sit below the market and pink asks above it. The two lines mark the biggest visible $5 groups on each side right now. Orders can change or disappear before they fill.</p>
+    <p>Hover a bar for size. Hover a book row to locate its price. Bids round down and asks round up before any manual price offset. Use the book’s grouping button for exact prices. Total adds the BTC from the best quote through that row.</p>
+    <h3>What actually traded?</h3>
+    <p>Each circle marks the largest captured match in that candle over the last hour. Teal means a buyer took an offer, pink means a seller hit a bid. Hover for size, price and UTC time. Faint bands behind candles show sampled depth since startup, up to two hours. The fills split covers observed trades only. A star flags a short window or missing trade IDs.</p>
     <h3>1 · Start with a timeframe</h3>
     <p>Pick 5m for a short view or 1H for the wider trend. Candles show the open, high, low and close. Hover to inspect prices. Drag to pan, scroll to zoom, and use the reset arrow to return to the newest trade.</p>
     <h3>2 · Check whether the timeframes agree</h3>

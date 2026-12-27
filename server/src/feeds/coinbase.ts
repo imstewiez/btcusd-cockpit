@@ -126,6 +126,7 @@ export interface CoinbaseBookFeedOptions {
   health: HealthRegistry;
   onSnapshot: (snap: BookSnapshot, nowMs: number) => void;
   onUpdate: (changes: BookChange[], nowMs: number) => void;
+  onMatch?: (msg: unknown, nowMs: number) => void;
 }
 
 /**
@@ -145,7 +146,7 @@ export class CoinbaseBookFeed {
       rotationMs: 24 * 3_600_000,
       onOpen: (ws) => {
         health.setOpen("coinbase_book");
-        ws.send(JSON.stringify({ type: "subscribe", product_ids: [PRODUCT], channels: ["level2_batch"] }));
+        ws.send(JSON.stringify({ type: "subscribe", product_ids: [PRODUCT], channels: ["level2_batch","matches"] }));
       },
       onMessage: (raw) => this.handle(raw),
       onClose: (_code, detail) => health.setReconnecting(["coinbase_book"], detail),
@@ -168,6 +169,10 @@ export class CoinbaseBookFeed {
     const opts = this.opts;
     const { health } = opts;
 
+    if (msg.type === "match" || msg.type === "last_match") {
+      if (msg.product_id === PRODUCT) opts.onMatch?.(msg,now);
+      return;
+    }
     if (msg.type === "snapshot") {
       const snap = parseCoinbaseBookSnapshot(msg, PRODUCT);
       if (!snap) return;

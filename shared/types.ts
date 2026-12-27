@@ -273,7 +273,36 @@ export interface DepthBand {
   imbalance: number | null;
 }
 
+export interface DepthProfile {
+  /** Bids round down, asks up. Each array starts at its first price and moves away from mid. */
+  step: number;
+  bid: number;
+  ask: number;
+  bids: number[];
+  asks: number[];
+}
+export interface DepthSample {
+  ts: number;
+  /** Price bucket and signed BTC (positive for bids). */
+  levels: [number, number][];
+}
+export interface Fill {
+  id: number;
+  ts: number;
+  price: number;
+  qty: number;
+  buy: boolean;
+}
+export interface TradeTape {
+  recent: Fill[];
+  large: Fill[];
+  buys: number;
+  sells: number;
+  seconds: number;
+  partial: boolean;
+}
 export interface BookState {
+  profile?: DepthProfile;
   source: string;
   healthSource: string;
   ts: number;
@@ -448,6 +477,8 @@ export interface DashboardState {
   fearGreed: FearGreedState | null;
   liquidations: LiquidationState;
   book: BookState | null;
+  depthHistory?: DepthSample[];
+  tape?: TradeTape;
   regimeTags: RegimeTag[];
   health: SourceHealth[];
   settings: Settings;
@@ -473,6 +504,8 @@ export interface StatePatch {
   fearGreed: FearGreedState | null;
   liquidations: LiquidationState;
   book: BookState | null;
+  depthSample?: DepthSample;
+  tape?: TradeTape;
   regimeTags: RegimeTag[];
   health: SourceHealth[];
   mt5: Mt5SidecarInfo;
