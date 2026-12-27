@@ -30,7 +30,8 @@ export const COINBASE_GRANULARITY: Record<Timeframe, number> = {
 /** Number of bars kept per timeframe. */
 export const CANDLE_LIMITS: Record<Timeframe, number> = {
   M1: 300,
-  M5: 300,
+  // Two days keep today's and yesterday's 00:00 UTC VWAP anchors available.
+  M5: 576,
   M15: 300,
   H1: 300,
   D1: 200,

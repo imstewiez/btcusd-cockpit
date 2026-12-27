@@ -2,6 +2,189 @@
 
 Keep this current. One section per work session, newest on top.
 
+## Session 7 — 2026-12-27 · Nexus
+
+- Consolidated the existing dashboard, read-only broker integration and derivative analytics into the original checkout. Account details and the local database stay off GitHub.
+- Built the chart-first terminal, interactive price comparisons, event timeline, closed-candle studies and live venue strip. All browser controls affect the local view only.
+- Added an independent Kraken quote, socket recovery, a supervised launcher, progressive external feeds and corrected Coinbase history reconciliation.
+- Verified all five chart timeframes, layer switches, expanded view, event links, feed health, the economic calendar, derivative views and BTC comparisons with ETH and the Nasdaq 100 in Chrome.
+- Verified recovery by stopping an isolated in-memory test worker. The launcher restored the HTTP endpoint in about eight seconds on this machine. A duplicate launcher exited without replacing it. This measurement is specific to one test.
+- Remaining limits include delayed quotes for traditional markets, partial liquidation coverage and scheduled releases without actual numbers. See README for the data contracts.
+
+## Session 6 — 2026-12-26 (view-only visual redesign)
+
+**Goal:** operator asked to fix the design — visually appealing, digested chart-centric layout,
+fewer text-heavy cards, no clipped text, and no data-entry UI ("view only").
+
+### Done
+- **Removed every UI input/form:** deleted `DecisionStrip.tsx`, `OrderFlowPanel.tsx`,
+  `PositioningCards.tsx` (risk calculator, saved-level editor, MT5 basis/spread inputs, old
+  flow/OI/funding tiles, old positioning cards). New components:
+  - `TopBar.tsx` — compact brand/advisory badge, MT5-equivalent ref, spot/perp basis, 5-zone
+    clocks with session dots, hub pill.
+  - `HealthStrip.tsx` — read-only feed pills with explicit statuses + MT5 basis/spread chips.
+  - `ChartPanel.tsx` — chart-first panel with volume histogram, level chips, session range
+    meter, read-only saved levels; timeframe tabs are local view state only (no PATCH).
+  - `MarketPulse.tsx` — unified 4-section visual digest (flow diverging bars/CVD, OI value +
+    24h sparkline + delta cells, funding/DVOL values/countdown/sparklines, liquidation split
+    bars + recent events), preserving stale/partial semantics and 0%-total handling.
+  - `SideRail.tsx` — read-only MT5 account card + factual regime tags with collapsible
+    rule/inputs/thresholds.
+  - `Positioning.tsx` — `BookDepthCard` with imbalance bands and top-4 ladder bars.
+  - `Sparkline.tsx` — gradient area fill + rounder line.
+  - `App.tsx` — new two-column workspace: chart + MarketPulse main column, MT5/regime/book
+    side rail, slim advisory footer.
+- `web/src/lib/api.ts`: dropped client `patchSettings`; only `fetchHistory` remains. Browser
+  makes no settings writes.
+- Rewrote `web/src/styles.css` (dark navy/blue-violet theme, compact typography, responsive
+  1420/1080/820/720/420 px breakpoints, no text clipping).
+- Docs updated: `README.md` (view-only UI, new zones/sections, read-only settings display),
+  `AGENTS.md` (new component list, view-only invariant), `docs/DECISIONS.md` (redesign
+  rationale, supersession notes, verification).
+
+### Verification
+- `npm run check`: strict tsc passes; **13 test files / 188 tests** pass.
+- `npm run build`: Vite build succeeds (`index-DM3HQYe3.js` 434.43 kB, `index-D9N0ac7Q.css`
+  25.56 kB).
+- Live hub on 8787 (unchanged running process, serves fresh `web/dist`): `/api/health` 7/7
+  feeds `ok` + MT5 sidecar online; `/api/history` OI/funding/DVOL each ~952 points; log tail
+  clean, stderr 0 bytes.
+- Headless Chrome CDP 1600×1000, 1024×900, 390×844 (full-page): 0 console errors, no
+  horizontal overflow, no clipped text elements, 0 `input/select/textarea`, only 5 timeframe
+  buttons, 7 chart canvases, 4 MarketPulse sections, 8 feed chips, 5 level chips, range meter
+  present. Clicking 15m selected it and reloaded the chart while persisted `chartTf` stayed
+  `M5` (view-only confirmed).
+- Screenshots reviewed at 1600×1000 and 1024×900: chart dominates, pulse digest visual,
+  side rail compact, footer advisory visible.
+
+### Notes / next
+- UI is intentionally view-only; if settings/levels ever need changing, do it via
+  `PATCH /api/settings` (server-validated) or local DB/API tooling, not UI forms.
+- Not pushed; await operator approval before pushing.
+
+## Session 5 — 2026-12-26 (deep audit, hardening, live re-verification)
+
+**Goal:** line-by-line audit of environment, shared math, hub logic, APIs, integrations, UI, sidecar,
+tests and docs; resolve defects, remove dead code, and prove the result live.
+
+### Done
+- Reviewed all `shared/*`, `server/src/*`, `sidecar/mt5_readonly.py`, `scripts/*`, all tests and
+  web files; cross-checked docs/config against actual behavior. Baseline was commit `147fdbe`.
+- **Feed/parser boundaries (`parsers.ts`, feeds, `config.ts`):** Binance `aggTrade` requires
+  boolean `m`; `markPriceUpdate` uses event time `E` only (not funding time `T`); Bybit
+  snapshots emit all 13 fields (absent/unparsable → null), deltas skip malformed fields and
+  never wipe valid values; REST ticker requires positive `markPrice`; Coinbase trades require a
+  valid exchange timestamp and never get a fabricated id; Coinbase REST candles validate
+  non-negative volume and OHLC consistency; non-OK backfill bodies are drained before retry;
+  Binance tolerates bare events; removed unused `fetchStartMs`, `binancePublicUrl`, `RiskSpecs`.
+- **Health / WS / lifecycle:** `setOpen` keeps streaming sources `connecting` until their first
+  valid message (event-driven feeds `ok` on open); streaming `ok` with no valid message is
+  reported stale, never fresh; rejected WS handshakes (`unexpected-response`) abort/terminate
+  immediately so backoff starts without waiting for the timeout; client WS errors terminate;
+  logger reads `HUB_LOG_LEVEL` at emit time; fatal startup errors log and exit 1.
+- **Staleness / derived state (`hub.ts`, `shared/indicators.ts`):** `priceChangePct` requires
+  the exact target-minute bar (gaps → null) and is gated on fresh spot; `computeSessionLevels`
+  requires continuous M5 coverage from the 00:00 UTC open through a recent bar and a D1 bar
+  stamped exactly the preceding UTC day; levels refresh only while `coinbase_spot` is fresh
+  (last valid `ts` preserved); Bybit REST snapshots are authoritative and empty/null-only
+  deltas do not refresh `bybitUpdatedAt`; Coinbase trades with real ids are deduped in a bounded
+  5,000-id window; OI requires a sample within 30 s (not future) and `openInterestUsd` is null
+  when unknown; DVOL gates on its own 20 s sample and expiry guard; history is pruned every
+  persist cycle; live trades with invalid timestamps are rejected.
+- **API / settings / shared math:** `/api/history` rejects blank/whitespace/non-numeric
+  `hours` with 400; `settings` is included in patches only when `settingsVersion` changed;
+  shared sizing now rejects non-finite tick/volume inputs (`Infinity`, `NaN`).
+- **Web UI:** VWAP index alignment fixed on candle trims; stale socket callbacks ignored and
+  `WebSocket` construction errors handled; stale VWAP labelled `(stale)`; zero-total split
+  bars render 0% (no fake 50/50) in flow, liquidations and book depth; liquidations header
+  names the actually live stream(s); draft inputs guarded by focus refs so server sync does not
+  overwrite an in-progress edit; synchronous `pendingRef` guards stop overlapping settings
+  patches/stale closures; `Intl.DateTimeFormat` cached per zone.
+- **MT5 sidecar:** UTF-8 stdout reconfigure; tick requires `ask >= bid` and `ts > 0`; failed
+  `positions_get` reports `positionsCount: null`; any valid JSON line resets process failures.
+- **Tests:** added regression tests for parser boundaries, streaming `setOpen` semantics and
+  rejected-handshake abort, Bybit delta/snapshot freshness, level freshness gating, session
+  coverage gaps, target-minute gaps and non-finite sizing. Suite: **13 files / 188 tests**.
+- Docs refreshed: `README.md`, `docs/DECISIONS.md` (audit subsection), `AGENTS.md`, this log.
+
+### Verification
+- `npm run check`: strict `tsc` (server + web) and **13 test files / 188 tests passed**.
+- `npm run build`: Vite build succeeds (`dist/assets/index-Dxl9lw-T.js`, 450.17 kB).
+- Live hub restarted at 00:39:41 UTC (superseding the old process tree; same persisted DB):
+  - logs show Python sidecar watch process (`Python313\python.exe`), all 7 feeds connected, and
+    backfill merged for D1/M1/M15/M5/H1; stderr empty; 152 s later no WARN/ERROR lines,
+    uptime 152 s, RSS 93.9 MB, heap 27.5 MB.
+  - `/api/health`: 7/7 sources `ok`, 5/5 backfills true; `/api/state`: MT5 available true
+    (read-only), live spot ref and levels
+    (S.High 49,916.82, S.Low 49,663.13, PDH 50,681.33, PDL 49,053.90, VWAP ~49,793).
+  - `/api/candles?tf=M5` 200 (36,727 B), bad `tf` 400; `/api/history?metric=dvol&hours=24`
+    200, blank `hours` 400, bad metric 400; `/` 200.
+  - `/ws`: snapshot 178,629 B with all state keys; 32 patches in 9 s (3.56 Hz), spacing
+    253–311 ms (avg 281 ms), sizes 7,719–7,797 B (avg 7,767 B), 0 patches carried unchanged
+    `settings`, pong 18 ms, no errors.
+  - Headless Chrome CDP at 1600×1000 and 1024×900: 0 console errors/exceptions, no horizontal
+    overflow; 8 health pills (7 live + MT5 ONLINE); chart canvases rendered, legend shows
+    S.High/S.Low/PDH/PDL/VWAP, 3 flow tiles, live MT5 box and persisted risk fields. Expected
+    persisted-state warning shown: `NO VALID SIZE — Stop must differ from entry` (saved
+    entry/take-profit are on the wrong side for a long; data not mutated).
+- Changes committed locally on `main`; **not pushed** (ask before pushing).
+
+### Remaining notes
+- Switching accounts remains a manual action in MT5.
+- Free public endpoints can change or throttle; every failure surfaces in health/logs and
+  derived values withhold rather than simulate. No new features were added in this audit.
+
+## Session 4 — 2026-12-25 (MT5 sidecar brought live)
+
+**Goal:** explain why MT5 was offline and make the optional read-only sidecar work on this host.
+
+### Root cause
+- No real Python interpreter existed (only Microsoft Store `WindowsApps` alias stubs, which
+  `mt5.ts` skips), so `sidecar/mt5_readonly.py` could never run and the UI correctly fell back
+  to manual contract specs.
+- After installing Python, live probing exposed (a) swapped margin-mode labels in the sidecar
+  (`margin_mode == 2` is official retail hedging, not exchange) and (b) occasional timeout
+  flicker with one-shot 6 s polling: fresh Python + `MetaTrader5` cold starts measured p50
+  ~1.0 s but tail spikes of 3.5–5.6 s on this Windows host.
+
+### Done
+- Installed official 64-bit Python 3.13.17 per-user at
+  `%LOCALAPPDATA%\Programs\Python\Python313` (python.org installer, SHA256 verified,
+  `PrependPath=1`) and `MetaTrader5` 5.0.6231 (+ numpy) via pip; user PATH updated.
+- Fixed margin-mode mapping in `sidecar/mt5_readonly.py` (0 retail netting, 1 exchange,
+  2 retail hedging).
+- Added persistent `--watch [--interval-ms N]` mode to `sidecar/mt5_readonly.py` (one JSON
+  line per tick, default 2000 ms; one-shot remains the default without `--watch`).
+- Rewrote `server/src/mt5.ts` runner from per-poll `execFile` to one supervised long-lived
+  `spawn` process per hub: line-buffered JSON parsing across chunks (2 MB cap), 15 s startup
+  grace, 15 s stale watchdog, exit/error/watchdog kill + 2 s restart, 60 s backoff after 3
+  consecutive process failures, offline dedupe, stderr tail capture, clean kill on stop.
+  Unavailable payloads from a live process keep it running (it retries `initialize` itself).
+- Expanded `server/test/mt5.test.ts` to 16 tests (5 new runner tests: spawn args + chunked
+  streaming + stop cleanup, unavailable payload handling/dedupe, exit restart + backoff,
+  startup timeout, stale watchdog). Suite now **13 files / 181 tests**.
+- Docs/config refreshed: `README.md` (new sidecar lifecycle/setup/troubleshooting text),
+  `AGENTS.md`, `docs/DECISIONS.md`, `.env.example`.
+- Python discovery now falls back to standard official install directories when the current
+  process PATH is stale (e.g. a shell/IDE opened before Python was installed).
+
+### Verification
+- `npm run check`: typecheck passes; 13 test files / 181 tests pass (no live network).
+- Restarted live hub at 22:16:07 UTC with Python on PATH; logs show
+  `MT5 sidecar: watching via ...\Python313\python.exe`, all 7 feed sources `ok`, all 5
+  backfills merged.
+- One sidecar child process; `/api/state` reports `mt5.available: true` with live account,
+  BTCUSD specs, tick and positions count. 30 s poll: single online state (no offline
+  transitions), max snapshot age 1,953 ms, snapshots ~2.18 s apart.
+- Headless Chrome 1600×1000: 0 console errors / 0 eval errors; UI tag `MT5 READ-ONLY ONLINE`
+  and live account panel verified. Private account data excluded from this log.
+
+### Notes
+- The read-only sidecar reports whichever account is open in the terminal.
+- Live MT5 tick/specs appear in the MT5/risk box; the top-bar MT5-equivalent reference still
+  uses spot + manual basis offset (unchanged design).
+- Changes committed locally on `main`; not pushed (ask before pushing).
+
 ## Session 3 — 2026-12-25 (GitHub repository)
 
 **Goal:** initialize version control and publish the project at the operator's request.

@@ -7,15 +7,8 @@ import { createHubServer } from "./server";
 const logger = createLogger("main");
 
 async function main(): Promise<void> {
-  const server = await createHubServer();
+  const server = await createHubServer({ listen: { host: config.host, port: config.port } });
   const hasWeb = existsSync(join(config.webDist, "index.html"));
-
-  try {
-    await server.app.listen({ host: config.host, port: config.port });
-  } catch (err) {
-    logger.error(`failed to listen on ${config.host}:${config.port}: ${errorMessage(err)}`);
-    process.exit(1);
-  }
   logger.info(`cockpit hub on http://${config.host}:${config.port} (web: ${hasWeb ? "serving web/dist" : "not built — API only"})`);
 
   let closing = false;
@@ -32,12 +25,22 @@ async function main(): Promise<void> {
   };
   process.on("SIGINT", () => void shutdown("SIGINT"));
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  if (process.send) {
+    const beat = () => {
+      if (process.connected && !closing) process.send?.("alive");
+    };
+    process.once("disconnect", () => void shutdown("launcher closed"));
+    process.on("message", msg => { if (msg === "stop") void shutdown("launcher stop"); });
+    beat();
+    setInterval(beat, 5000).unref();
+  }
 
   process.on("unhandledRejection", (reason) => {
     logger.error(`unhandled rejection: ${reason instanceof Error ? (reason.stack ?? reason.message) : String(reason)}`);
   });
   process.on("uncaughtException", (err) => {
     logger.error(`uncaught exception: ${err.stack ?? err.message}`);
+    process.exit(1);
   });
 
   const stats = setInterval(() => {
@@ -47,4 +50,7 @@ async function main(): Promise<void> {
   stats.unref();
 }
 
-void main();
+main().catch((err) => {
+  logger.error(`fatal startup error: ${errorMessage(err)}`);
+  process.exit((err as NodeJS.ErrnoException).code === "EADDRINUSE" ? 98 : 1);
+});

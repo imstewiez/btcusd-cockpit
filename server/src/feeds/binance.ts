@@ -73,9 +73,10 @@ export class BinanceFeed {
       this.opts.logger.warn(`binance error frame: ${JSON.stringify((msg as { error: unknown }).error)}`);
       return;
     }
-    // Combined stream frames wrap payloads in { stream, data }.
-    const data = (msg as { data?: unknown }).data;
-    const event = typeof data === "object" && data !== null ? (data as { e?: unknown }).e : undefined;
+    // Combined stream frames wrap payloads in { stream, data }; tolerate a bare event too.
+    const frame = (msg as { data?: unknown }).data;
+    const data = typeof frame === "object" && frame !== null ? (frame as { e?: unknown }) : (msg as { e?: unknown });
+    const event = data.e;
     if (event === "aggTrade") {
       const trade = parseBinanceAggTrade(msg, this.opts.symbol);
       if (!trade) return;

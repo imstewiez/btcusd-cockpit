@@ -1,6 +1,12 @@
+const formats = new Map<number, Intl.NumberFormat>();
 export function fmtNum(v: number | null | undefined, digits = 2): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
-  return v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  let format = formats.get(digits);
+  if (!format) {
+    format = new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    formats.set(digits,format);
+  }
+  return format.format(v);
 }
 
 export function fmtSigned(v: number | null | undefined, digits = 2): string {

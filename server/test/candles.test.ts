@@ -57,24 +57,59 @@ describe("CandleStore — live trades", () => {
     expect(store.bufferedTrades).toBe(0);
   });
 
-  it("falls back to receive time when a trade has no usable timestamp", () => {
+  it("rejects trades with unusable timestamps instead of fabricating receive time", () => {
     const store = new CandleStore();
-    const changed = store.applyLiveTrade({ ts: Number.NaN, price: 101, qty: 2 }, BASE + 4_000);
-    expect(changed).toEqual(ALL_TFS);
-    expect(store.last("M1")).toEqual({ time: S, open: 101, high: 101, low: 101, close: 101, volume: 2 });
+    expect(store.applyLiveTrade({ ts: Number.NaN, price: 101, qty: 2 }, BASE + 4_000)).toEqual([]);
+    expect(store.applyLiveTrade({ ts: 0, price: 101, qty: 2 }, BASE + 4_000)).toEqual([]);
+    expect(store.getCandles("M1")).toEqual([]);
+    expect(store.bufferedTrades).toBe(0);
   });
 
-  it("computes a VWAP series alongside the candles", () => {
+  it("withholds partial-session VWAP before midnight history is available", () => {
     const store = new CandleStore();
     store.applyLiveTrade({ ts: BASE + 1_000, price: 100, qty: 2 }, BASE + 1_000);
     store.applyLiveTrade({ ts: BASE + 61_000, price: 130, qty: 1 }, BASE + 61_000);
-    const candles = store.getCandles("M1");
-    expect(candles).toHaveLength(2);
-    const vwap = store.getVwap("M1");
-    expect(vwap).toHaveLength(2);
-    expect(vwap[0]).toBeCloseTo(100, 10);
-    // bar 2: open=high=low=close=130
-    expect(vwap[1]).toBeCloseTo((100 * 2 + 130 * 1) / 3, 10);
+    expect(store.getVwap("M1")).toEqual([null, null]);
+    const earlier = Array.from({ length: 144 }, (_, i) => rest(DAY_START_S + i * 300, 100, 100, 100, 100, 1));
+    store.applyBackfill("M5", earlier, BASE + 62_000);
+    // At 12:00 the second minute must not leak into VWAP. After 12:01 the
+    // live HLC3 is (130 + 100 + 130) / 3 = 120 across every intraday chart.
+    expect(store.getVwap("M1")[0]).toBe(100);
+    for (const tf of ["M1", "M5", "M15", "H1"] as const) {
+      expect(store.getVwap(tf).at(-1)).toBeCloseTo((100 * 144 + 120 * 3) / 147, 10);
+    }
+    expect(store.getVwap("D1")).toEqual([null]);
+  });
+
+  it("deduplicates snapshot IDs and counts late ticks without regressing the close", () => {
+    const store = new CandleStore();
+    const latest = { ts: BASE + 5_000, price: 105, qty: 1, id: "101" };
+    store.applyLiveTrade(latest, BASE + 6_000);
+    expect(store.applyLiveTrade(latest, BASE + 7_000)).toEqual([]);
+    store.applyLiveTrade({ ts: BASE + 4_000, price: 99, qty: 2, id: "100" }, BASE + 8_000);
+    expect(store.last("M5")).toMatchObject({ high: 105, low: 99, close: 105, volume: 3 });
+  });
+
+  it("prevents a reconnect snapshot from re-adding trades included in the REST bar", () => {
+    const store = new CandleStore();
+    store.applyBackfill("M5", [rest(S)], BASE + 20_000);
+    store.applyLiveTrade({ ts: BASE + 5_000, price: 97, qty: 2, id: "1" }, BASE + 21_000);
+    expect(store.last("M5")).toEqual(rest(S));
+    expect(store.last("M1")?.volume).toBe(2);
+    store.applyLiveTrade({ ts: BASE + 21_000, price: 102, qty: 1, id: "2" }, BASE + 22_000);
+    expect(store.last("M5")).toMatchObject({ close: 102, volume: 11 });
+  });
+
+  it("repairs closed bars without duplicating them or truncating live history", () => {
+    const store = new CandleStore();
+    store.applyBackfill("M5", [rest(S - 900), rest(S - 300), rest(S)], BASE);
+    store.applyLiveTrade({ ts: BASE + 500, price: 111, qty: 1 }, BASE + 1_000);
+    const repair = [rest(S - 600), rest(S - 300, 100, 115, 95, 107, 12)];
+    expect(store.applyBackfill("M5", repair, BASE + 2_000)).toBe(true);
+    expect(store.applyBackfill("M5", repair, BASE + 2_000)).toBe(false);
+    expect(store.getCandles("M5").map((b) => b.time)).toEqual([S - 900, S - 600, S - 300, S]);
+    expect(store.getCandles("M5").at(-2)).toMatchObject({ high: 115, volume: 12, close: 107 });
+    expect(store.last("M5")).toMatchObject({ close: 111, volume: 11 });
   });
 });
 
@@ -125,7 +160,7 @@ describe("CandleStore — REST backfill merge", () => {
     expect(store.last("M1")).toMatchObject({ time: S, high: 104, close: 104, volume: 5.5 });
   });
 
-  it("replays buffered live trades only into the current bucket when REST lacks it", () => {
+  it("preserves live bars when REST lacks them", () => {
     const store = new CandleStore();
     store.applyLiveTrade({ ts: BASE + 2_000, price: 100, qty: 1 }, BASE + 2_000); // bucket S (covered by REST below)
     store.applyLiveTrade({ ts: BASE + 124_000, price: 120, qty: 3 }, BASE + 124_000); // bucket S+120 (current)
@@ -135,7 +170,7 @@ describe("CandleStore — REST backfill merge", () => {
     expect(m1.map((c) => c.time)).toEqual([S - 60, S, S + 120]);
     // bucket S came from REST (volume 5), not REST+live (6)
     expect(m1[1]?.volume).toBe(5);
-    // bucket S+120 exists only via the live buffer
+    // bucket S+120 exists only via WS
     expect(m1[2]).toEqual({ time: S + 120, open: 120, high: 120, low: 120, close: 120, volume: 3 });
 
     // Live trades keep extending and rolling after the merge.
@@ -146,7 +181,7 @@ describe("CandleStore — REST backfill merge", () => {
     expect(store.last("M1")).toMatchObject({ time: S + 180, open: 130, close: 130, volume: 1 });
   });
 
-  it("creates the current bucket from the live buffer when REST history is older", () => {
+  it("retains the current bucket when REST history is older", () => {
     const store = new CandleStore();
     store.applyLiveTrade({ ts: BASE + 5_000, price: 100, qty: 2 }, BASE + 5_000);
     store.applyBackfill("M1", [rest(S - 60, 90, 95, 85, 92, 10)], BASE + 10_000);

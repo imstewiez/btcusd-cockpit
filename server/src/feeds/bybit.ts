@@ -142,10 +142,11 @@ export interface BybitRestPollerOptions {
 }
 
 /**
- * Polls Bybit's tickers REST endpoint every 10s. The WS delta stream only
+ * Polls Bybit's tickers REST endpoint every 5s. The WS delta stream only
  * carries changed fields (open interest rarely appears in deltas), so REST
  * snapshots are the reliable source for OI samples and REST also proves the
- * venue is reachable when WS is quiet.
+ * venue is reachable when WS is quiet. The 5s cadence stays safely inside the
+ * 10s staleness window so REST-only liveness never flickers stale.
  */
 export class BybitRestPoller {
   private timer: NodeJS.Timeout | null = null;
@@ -158,7 +159,7 @@ export class BybitRestPoller {
     if (!this.stopped) return;
     this.stopped = false;
     void this.poll();
-    this.timer = setInterval(() => void this.poll(), this.opts.intervalMs ?? 10_000);
+    this.timer = setInterval(() => void this.poll(), this.opts.intervalMs ?? 5_000);
   }
 
   stop(): void {

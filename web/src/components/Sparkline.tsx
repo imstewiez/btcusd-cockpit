@@ -83,7 +83,10 @@ export function Sparkline({ points, color, height = 44, emptyLabel = "collecting
     ctx.lineTo(lastX, h);
     ctx.lineTo(x(0), h);
     ctx.closePath();
-    ctx.fillStyle = withAlpha(color, 0.12);
+    const fill = ctx.createLinearGradient(0, padY, 0, h);
+    fill.addColorStop(0, withAlpha(color, 0.28));
+    fill.addColorStop(1, withAlpha(color, 0.02));
+    ctx.fillStyle = fill;
     ctx.fill();
 
     // Line
@@ -95,8 +98,9 @@ export function Sparkline({ points, color, height = 44, emptyLabel = "collecting
       else ctx.lineTo(px, py);
     });
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.6;
     ctx.lineJoin = "round";
+    ctx.lineCap = "round";
     ctx.stroke();
 
     // Last point marker

@@ -39,17 +39,28 @@ function hourTo24(hour: string): number {
   return n === 24 ? 0 : n;
 }
 
+const FMT_CACHE = new Map<string, Intl.DateTimeFormat>();
+
+function formatterFor(tz: string): Intl.DateTimeFormat {
+  let fmt = FMT_CACHE.get(tz);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-GB", {
+      timeZone: tz,
+      weekday: "short",
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    });
+    FMT_CACHE.set(tz, fmt);
+  }
+  return fmt;
+}
+
 export function readZoneClock(nowMs: number, spec: ZoneSpec): ZoneClock {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: spec.tz,
-    weekday: "short",
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(nowMs));
+  const parts = formatterFor(spec.tz).formatToParts(new Date(nowMs));
   const get = (type: Intl.DateTimeFormatPartTypes): string => parts.find((p) => p.type === type)?.value ?? "";
   const hour = hourTo24(get("hour"));
   const minute = Number(get("minute"));

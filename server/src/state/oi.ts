@@ -10,7 +10,7 @@ export interface OiSample {
 
 /**
  * Open-interest sample history for rolling delta windows.
- * Samples arrive from the Bybit tickers poller (every 10s) and WS snapshots.
+ * Samples arrive from the Bybit tickers poller (every 5s) and WS snapshots.
  * A window is ready only when a sample at least W seconds old exists; deltas
  * are measured between the latest sample and the newest sample at/before the
  * window target, and the actual span is reported.

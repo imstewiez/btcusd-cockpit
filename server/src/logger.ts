@@ -1,7 +1,11 @@
 type Level = "debug" | "info" | "warn" | "error";
 
 const ORDER: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 };
-const MIN_LEVEL: Level = process.env.HUB_LOG_LEVEL === "debug" ? "debug" : "info";
+
+/** Read at emit time so `.env` loaded by config applies regardless of import order. */
+function minLevel(): number {
+  return process.env.HUB_LOG_LEVEL === "debug" ? ORDER.debug : ORDER.info;
+}
 
 export interface Logger {
   debug: (msg: string, extra?: unknown) => void;
@@ -16,7 +20,7 @@ function stamp(): string {
 
 export function createLogger(scope: string): Logger {
   const emit = (level: Level, msg: string, extra?: unknown) => {
-    if (ORDER[level] < ORDER[MIN_LEVEL]) return;
+    if (ORDER[level] < minLevel()) return;
     const line = `[${stamp()}] ${level.toUpperCase().padEnd(5)} [${scope}] ${msg}`;
     const fn = level === "error" ? console.error : level === "warn" ? console.warn : console.log;
     if (extra === undefined) fn(line);

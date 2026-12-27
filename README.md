@@ -1,12 +1,6 @@
-# BTCUSD Intraday Cockpit
+# Nexus · BTC/USD
 
-Local, **advisory-only, read-only** market cockpit for manual BTCUSD trading in MetaTrader 5
-(target setup: `PUPrime-Demo`, Hedge, symbol `BTCUSD`). It combines free public market feeds
-with an optional read-only MT5 sidecar, a clean multi-timeframe chart, order-flow/positioning
-context, factual regime tags and an MT5 contract-spec risk calculator.
-
-Nothing in this app places, modifies, closes or cancels orders, and nothing here is financial
-advice or a buy/sell signal.
+Nexus is a local, read-only terminal for following Bitcoin price action, derivatives, cross-market moves and economic releases. The optional MetaTrader 5 integration reads broker information. Nexus cannot send orders or change the account.
 
 ## Quick start
 
@@ -20,7 +14,8 @@ npm start            # hub + API + built web UI on http://127.0.0.1:8787
 ```
 
 Open <http://127.0.0.1:8787>. The initial feed connection and five-timeframe candle backfill
-complete within a few seconds; the health strip shows each feed's status, latency and age.
+complete within a few seconds; the chart fills as candles arrive and each analytics tile labels
+its own stale/unavailable state rather than showing stale numbers.
 
 For development with Vite hot reload:
 
@@ -39,25 +34,34 @@ npm test             # tests only
 npm run typecheck    # typecheck only
 ```
 
-The test suite covers indicator math, lot sizing, regime tags, feed parsers, flow/OI/book/
-liquidation/candle trackers, settings validation, persistence, HTTP/WS behavior, MT5 sidecar
-output parsing, staleness, reconnect failover and derived-metric gating. Tests use no live
-network feeds.
+The test suite covers indicator math, leverage liquidation math, option-chain aggregation,
+lot sizing, regime tags, feed/derivative parsers, flow/OI/book/liquidation/candle trackers,
+settings validation, persistence, HTTP/WS behavior, MT5 sidecar output parsing, staleness,
+reconnect failover and derived-metric gating (including aggregate OI / funding / ratio /
+options freshness). Tests use no live network feeds.
 
-## What is on screen
+## Reading the terminal
 
-| Zone | Contents |
-| --- | --- |
-| **Top bar** | MT5-equivalent reference price (spot reference + manual basis offset), raw spot reference, Coinbase spot vs perp basis (USD and %), UTC / Europe-Lisbon / Asia-Tokyo / London / New York clocks, hub connection pill with RTT. Asia/London/NY show cash-session open/closed badges by local weekday/time (holidays not tracked; BTC trades 24/7). |
-| **Health strip** | Seven feed dots (Coinbase spot/book, Binance futures/liq, Bybit linear/liq, Deribit DVOL), latency or age, MT5 sidecar status, and manual MT5 basis offset / spread inputs. |
-| **Price & context** | `lightweight-charts` candlesticks for Coinbase BTC-USD spot with M1/M5/M15/H1/D1 tabs (default M5), session VWAP, session high/low, previous-day high/low (UTC days), saved horizontal levels at prices you enter. All spot-derived prices/levels/VWAP and the chart shift by the manual MT5 basis offset; saved levels are treated as MT5 prices and are not shifted. |
-| **Order flow & positioning** | Rolling aggressive taker delta/CVD for 1m/5m/15m (Binance USD-M `aggTrade`, Bybit `publicTrade` failover); Bybit open interest with 1m/5m/15m/1h deltas; funding rate + next-funding countdown + 24h sparkline; Deribit DVOL + estimated expiration price + 24h sparkline; observed liquidations split long/short over 5m and 1h; condensed Coinbase full-book depth: six USD-percent bands plus top levels per side. |
-| **Decision strip** | Factual, threshold-based regime tags with a "why this tag" breakdown (rule + raw inputs), and the MT5 risk calculator with editable persisted contract specs. |
+1. **Start on Terminal.** The large price is the Coinbase midpoint with any configured manual offset. Candles show trades. The 24-hour strip uses 288 complete five-minute candles through the most recent five-minute close. Missing history produces a dash.
+2. **Pick a timeframe.** The chart starts at the configured interval. Use 1m, 5m, 15m, 1H or 1D to change the view. Pan, zoom, hover for OHLC and use the reset arrow to return to the newest trade. The chart icon changes the drawing style. Indicators toggles EMA 20, EMA 50, session VWAP, volume, support, resistance, daily highs and lows, event pins and saved levels.
+3. **Check Market pulse.** An uptrend means the last close is above EMA 20 and EMA 20 is above EMA 50. Reverse the order for a downtrend. Other orders are mixed. The dial shows 14-period RSI. Open the info panel for volatility (ATR), volume versus the prior 20 bars and exact prices. Only consecutive closed candles count.
+4. **Read Key levels.** A turning point needs two lower highs or higher lows on both sides, within 60 completed bars. A later close through the price invalidates it. If the nearest pivot is unavailable the panel uses the 20-bar extreme. View all shows the prices needed for the next close to leave that range.
+5. **Compare venues and flow.** The strip below the chart shows raw spot quotes, perpetual mark, basis and the age of the reference when the hub sent the update. Order flow splits aggressive trades by USD volume. Partial windows say how long they cover. Derivatives opens full venue-level charts, option strikes, funding, open interest, liquidation samples, order book and threshold rules.
+6. **Check external context.** Select a market for a chart against BTC at shared close times. Rates and sentiment use their own scales. Purple pins open source links. News & events separates scheduled releases from published articles. Timing alone does not establish cause.
 
-The regime tags are descriptors such as `OI ↑ + Price ↑`, `Funding elevated +`, `Perp premium +`,
-`Taker buy skew (15m)`, `Liquidation spike (observed)` and `Basis > MT5 spread`. They are
-computed from raw inputs against fixed thresholds in `shared/thresholds.ts`; stale inputs are
-never used. There are no "BUY"/"SELL" recommendations.
+Select Live to inspect source age, measured exchange lag where available and session clocks. The monitor icon opens MT5, raw reference values and configured offsets. View changes never call `PATCH /api/settings`.
+
+## External markets and releases
+
+- Kraken streams BTC/USD, ETH/USD and SOL/USD bid and ask prices. Its BTC midpoint is the first backup for the reference. See the [Kraken ticker specification](https://docs.kraken.com/exchange/api-reference/spot-websocket-v2/ticker).
+- The separate ETH comparison uses completed Coinbase 5m closes refreshed every minute. Yahoo Finance supplies delayed session data for the dollar index, Nasdaq 100, US 10-year yield, gold futures, IBIT, VIX and S&P 500. Quotes refresh every five minutes and expire after four days to accommodate long weekends. IBIT shows fund price, not fund flows. Small charts plot successive reported samples. Open an asset for the timestamp and source.
+- [Alternative.me](https://alternative.me/crypto/fear-and-greed-index/) supplies daily Fear & Greed readings. The Block, Bitcoin.com and Cointelegraph provide selected headlines from the last 72 hours. Feeds refresh on demand with a three-minute cache.
+- The [Federal Reserve](https://www.federalreserve.gov/newsevents/calendar.htm), [BLS](https://www.bls.gov/schedule/) and [BEA](https://www.bea.gov/news/schedule) provide scheduled US releases, cached for 30 minutes. The calendar covers selected events from 14 days ago to 45 days ahead. Release times may change. Check the original source for results.
+- Indicator references cover [RSI](https://www.tradingview.com/support/solutions/43000502338-relative-strength-index-rsi/), [ATR](https://www.tradingview.com/support/solutions/43000501823-average-true-range-atr/) and [VWAP](https://www.tradingview.com/support/solutions/43000502018-volume-weighted-average-price-vwap/). Nexus uses UTC sessions, five-minute volume weights and no daily VWAP line.
+
+## Recovery
+
+Production `npm start` starts one launcher and one hub worker. The launcher retries unexpected worker exits with a 1–30 second backoff and checks the internal heartbeat. Stop with Ctrl+C. There is no system service. Keep the computer awake, connected and the launcher running. The browser hides stale live readings after five seconds and reconnects a stalled socket after about eight seconds. Coinbase history is refreshed after reconnect and the latest closed bars are checked at rollover. The active candle remains provisional.
 
 ## Data sources and freshness
 
@@ -69,77 +73,109 @@ URLs are fixed in `server/src/config.ts` for the verified public endpoints.
 | Health key | Venue / channels | Used for | Stale after |
 | --- | --- | --- | --- |
 | `coinbase_spot` | Coinbase Advanced Trade WS: `ticker`, `market_trades`, `heartbeats` | Canonical spot reference mid (BTC-USD); spot candles built server-side from live trades | 15 s |
+| `kraken` | Kraken WebSocket v2 best bid and offer | Independent USD quotes and BTC fallback | 10 s |
 | `coinbase_book` | Coinbase Exchange WS: `level2_batch` full book | Condensed depth bands and top levels | 30 s |
 | `binance` | Binance USD-M routed WS: `aggTrade`, `markPrice@1s`, `!forceOrder@arr` | Primary taker flow; mark-price/funding fallback; liquidations | 10 s |
 | `binance_liq` | Binance `forceOrder` events (BTCUSDT only) | Observed long/short liquidations | event-driven (`null`) |
-| `bybit` | Bybit V5 linear WS `tickers` + `publicTrade` + REST tickers poll every 10 s | Perp mark, open interest, funding, OI samples, flow failover | 10 s |
+| `bybit` | Bybit V5 linear WS `tickers` + `publicTrade` + REST tickers poll every 5 s | Perp mark, open interest, funding, OI samples, flow failover | 10 s |
 | `bybit_liq` | Bybit `allLiquidation` | Observed liquidations | event-driven (`null`) |
 | `deribit` | Deribit public WS: `deribit_volatility_index.btc_usd`, `estimated_expiration_price.btc_usd` | DVOL and estimated expiration price | 20 s |
+| `binance_oi` | Binance USD-M REST `/fapi/v1/openInterest` (BTCUSDT) | Binance perpetual open interest | 25 s |
+| `binance_stats` | Binance USD-M REST `/futures/data/globalLongShortAccountRatio`, `topLongShortAccountRatio`, `topLongShortPositionRatio`, `takerlongshortRatio` (5m, 30s poll) | Long/short ratio rows | 75 s |
+| `bybit_ratio` | Bybit V5 REST `/v5/market/account-ratio` (BTCUSDT, 5m, 30s poll) | Bybit long/short account ratio | 75 s |
+| `okx` | OKX V5 REST `/api/v5/public/open-interest` + `/funding-rate` (BTC-USDT-SWAP) | OKX perpetual OI and funding | 25 s |
+| `deribit_options` | Deribit public REST `/public/get_book_summary_by_currency?currency=BTC&kind=option` (60s poll) | Options chain, max pain, ATM IV, P/C ratios, strike ladder | 180 s |
+| `fear_greed` | alternative.me REST `/fng/` (5m poll) | Crypto Fear & Greed Index (daily, 0–100) | 900 s |
 
 Freshness rules:
 
-- A streaming source becomes `STALE` when its last valid message is older than its window;
-  `health` keeps the last valid timestamp/age. Disconnected transports show `RECONNECTING`.
+- A streaming source opens as `CONNECTING` and becomes `ok` only on its first valid message; after that it becomes
+  `STALE` when the last valid message is older than its window, and `health` keeps the last valid
+  timestamp/age. Disconnected transports show `RECONNECTING`; a rejected WebSocket handshake aborts
+  and retries instead of waiting for the handshake timeout.
 - Event-driven liquidation feeds have no staleness window: quiet markets show `ok · no events yet`
   and never fake events.
 - When a source is stale/reconnecting, dependent values are withheld or marked stale:
-  - spot stale → reference falls back to the perp mark with an explicit
-    `SPOT DOWN · PERP FALLBACK` chip; spot-based basis is withheld;
+  - spot stale → the reference switches to Kraken when fresh, then a clearly labeled perpetual mark. Coinbase-dependent studies and basis are withheld. The chart retains Coinbase history only.
   - perp stale → no perp mark, basis, funding or OI; reference falls back to spot only;
+  - OI is withheld when its latest sample is older than 30 s; DVOL is withheld when its own
+    sample is older than 20 s (expiry updates cannot keep stale DVOL alive);
   - book stale (or last book state >30 s old) → depth bands/levels withheld and the card shows
-    a STALE banner; DVOL shows STALE/WAITING and its value is withheld when Deribit is stale.
+    a STALE banner; DVOL shows STALE/WAITING and its value is withheld when Deribit is stale;
+  - empty/null-only Bybit deltas never refresh Bybit's timestamp; REST snapshots are
+    authoritative and clear absent fields.
 - Flow windows are marked `partial Xs/Ys` until the full window has been continuously
   observed. Windows reset on a flow-source switch or a gap longer than 5 s. Liquidations are
   always labelled `OBSERVED · PARTIAL`.
+- Analytics angles are gated per venue and per tile:
+  - aggregate OI totals (`totalBtc`, `totalUsd`, windows, 24h history) and the funding mean are
+    emitted only while **all three** venues (Binance, Bybit, OKX) are fresh; if one is stale
+    the totals/mean are withheld, that venue's row shows `—` and remaining venue rows keep
+    their own fresh values; each venue ages out on its own stale window (Binance OI/OKX 25 s,
+    Bybit 30 s, Binance mark 15 s);
+  - long/short rows are withheld individually when their feed is not fresh or the newest 5m
+    bar is older than 30 minutes (no carries, no interpolated values);
+  - options stats are withheld when the snapshot is missing or older than 180 s; max pain,
+    ATM IV and the strike ladder use the nearest non-expired expiry only; expired instruments
+    are excluded from all totals; P/C ratios need positive denominator volume/OI;
+  - Fear & Greed is withheld when its poller is stale/reconnecting/offline; its value carries
+    the index's daily published timestamp (rejected if more than 24h in the future);
+  - theoretical leverage liquidation levels are plain isolated-margin arithmetic (`price ∓
+    price/L`) from the fresh MT5-equivalent reference; they exclude maintenance margin, fees,
+    funding and any observed positions and are labelled `THEORETICAL`.
 
-## MT5 basis offset and manual specs
+## MT5 basis offset, spread and sizing math
 
-The hub has no dependency on MT5 to run. Two manual controls in the health strip adapt the
-spot-based cockpit to your broker:
+The hub has no dependency on MT5 to run. Persisted settings adapt the spot-based cockpit to
+your broker, and the UI shows them read-only (there are no editing controls):
 
 - **MT5 basis offset (USD):** added to the displayed MT5-equivalent reference, chart/levels/
-  VWAP, and risk-calculator `ref` buttons. Basis always compares raw Coinbase spot with the
-  perp mark, independent of this offset. Saved levels are MT5 prices and are drawn unshifted.
+  VWAP. Basis always compares raw Coinbase spot with the perp mark, independent of this
+  offset. Saved levels are MT5 prices and are drawn unshifted.
 - **MT5 spread (USD):** used for display and the `Basis > MT5 spread` tag.
+- Settings are validated by `PATCH /api/settings` and stored in SQLite; the view-only browser
+  UI never calls that endpoint. With the sidecar online the MT5 account card shows the live
+  account, tick and contract specs.
 
-The risk calculator defaults are placeholders (balance 10,000; risk 1%; tick size 0.01; tick
-value 0.01; volume min 0.01; max 100; step 0.01; digits 2; leverage 100). Verify them against
-your MT5 `BTCUSD` specification, or use the optional sidecar below.
-
-Calculator math (`shared/sizing.ts`):
-
-- stop below entry = long; stop above entry = short;
-- `risk budget = balance × risk %`;
-- `loss per lot = (|entry − stop| ÷ tick size) × tick value`;
-- `raw lots = risk budget ÷ loss per lot`;
-- lots are rounded **down** to the volume step and clamped to min/max;
-- if even the minimum lot would risk more than the budget, no size is shown and the minimum-lot
-  risk is reported;
-- optional take-profit adds reward:risk; notional and margin are informational estimates.
-
-Inputs persist locally on blur. Empty fields revert to the saved value; invalid values show an
-inline error and are rejected by the hub with HTTP 400.
+`shared/sizing.ts` still provides pure, tested lot-sizing helpers (balance, risk %, tick size/
+value, volume step, leverage; stop below entry = long, stop above = short; risk budget =
+balance × risk %; loss per lot = (|entry − stop| ÷ tick size) × tick value; raw lots =
+risk budget ÷ loss per lot, rounded **down** to the volume step and clamped; if even the
+minimum lot would risk more than the budget, minimum-lot risk is reported; optional
+take-profit adds reward:risk). No lot-size calculator form is rendered in the view-only UI.
 
 ## Optional read-only MT5 sidecar
 
-On Windows, with Python 3.10+ and the official `MetaTrader5` package installed, the hub can poll
-a short-lived Python script every ~6 s to show live MT5 account balance, symbol specs, tick and
-open-position count, and to enable **Use MT5 balance + symbol specs**.
+On Windows, with a real 64-bit Python 3.10+ (official python.org build, not the Microsoft
+Store alias) and the official `MetaTrader5` package installed, the hub can show live MT5
+account balance/equity, symbol specs, tick and open-position count. Verified locally on 2026-12-25 with Python 3.13.17 and
+`MetaTrader5` 5.0.6231.
 
 ```powershell
-pip install MetaTrader5
-# keep the MT5 terminal running and logged in to PUPrime-Demo, then start the cockpit
+python -m pip install MetaTrader5
+# keep the MT5 terminal running and logged in to the target account, then restart the hub
 npm start
 ```
 
-`sidecar/mt5_readonly.py` prints one JSON line and exits. It only reads state: `initialize`,
-`account_info`, `symbol_info`, `symbol_info_tick`, `positions_get`, `shutdown`. There are no
-order-placement, modification, cancellation or position-closing calls anywhere in the project.
+The hub keeps one long-lived `sidecar/mt5_readonly.py --watch --interval-ms 2000` Python
+process open; every ~2 s it prints one JSON snapshot line on stdout. Reusing one terminal
+connection avoids the multi-second Python + `MetaTrader5` cold-import latency of starting
+Python on every poll. It only reads state: `initialize`, `account_info`, `symbol_info`,
+`symbol_info_tick`, `positions_get`, `shutdown`. There are no order-placement, modification,
+cancellation or position-closing calls anywhere in the project. Without `--watch` the script
+still runs one-shot for manual checks.
 
-- The hub finds a real `python` via `where.exe python` (skipping the Microsoft Store stub) or
-  uses `MT5_PYTHON` if set to an explicit interpreter path.
-- If no real Python or `MetaTrader5` package is available, the UI shows `MT5 OFFLINE` and the
-  cockpit remains fully usable with manual specs. Set `MT5_SIDECAR=off` to force that mode.
+- Python discovery uses `where.exe python` (skipping `WindowsApps` Store stubs) or an explicit
+  `MT5_PYTHON` interpreter path, falling back to standard official install directories
+  (`%LOCALAPPDATA%\Programs\Python\Python3*`, `C:\Python3*`, `C:\Program Files\Python3*`) when
+  the current process PATH is stale. If no real Python or `MetaTrader5` package is available,
+  the UI shows `MT5 OFFLINE` and the cockpit remains fully usable with manual specs. Set
+  `MT5_SIDECAR=off` to force that mode.
+- The hub watchdog marks MT5 offline if the sidecar produces no line within 15 s of start,
+  goes silent for 15 s, or exits; it kills the process and restarts after 2 s, with a 60 s
+  backoff after three consecutive process failures. The sidecar keeps retrying terminal
+  initialization itself while the terminal is not ready.
+- Verify the account in the local MT5 terminal before relying on its quotes or balances.
 - The sidecar is advisory context only; verify all prices and specs in MT5 before trading.
 
 ## Persistence
@@ -149,8 +185,10 @@ SQLite via Node's built-in `node:sqlite` at `data/cockpit.db` (override with `HU
 - settings: manual MT5 offset/spread, selected chart timeframe, saved levels (by MT5 price),
   risk inputs and contract specs, with the original last-change `updatedAt` preserved across
   restarts;
-- sampled history: DVOL, open interest and funding every 15 s, retained 14 days, pruned on
-  startup; recent OI samples are seeded back into the rolling delta tracker on restart.
+- sampled history: DVOL, Bybit/Binance open interest, funding and aggregate `oi_total` every
+  15 s (complete aggregate snapshots only), retained 14 days, pruned on each persist cycle
+  (every 15 s) and on startup; recent OI samples are seeded back into the rolling delta
+  trackers on restart. Complete aggregate OI is also sampled every 8 s for its delta windows.
 
 History is exposed through `GET /api/history`. Delete `data/cockpit.db*` while the hub is
 stopped to reset settings/history.
@@ -161,12 +199,13 @@ Hub binds `127.0.0.1:8787` by default.
 
 | Endpoint | Purpose |
 | --- | --- |
+| `GET /api/context` | Independent source statuses, delayed and recent asset series, selected headlines and release calendar. While refreshing, available data returns immediately. |
 | `GET /api/health` | Hub memory, uptime, event-loop lag percentiles, feed health, backfill flags, WS client count |
-| `GET /api/state` | Fresh full `DashboardState` (reference, basis, levels, flow, OI, funding, DVOL, liquidations, book, tags, health, settings, MT5, candles/VWAP) |
+| `GET /api/state` | Fresh full `DashboardState` (reference, basis, levels, flow, OI, aggregate OI, funding, funding overview, long/short ratios, Deribit options, Fear & Greed, DVOL, liquidations, book, tags, health, settings, MT5, candles/VWAP) |
 | `GET /api/candles?tf=M1\|M5\|M15\|H1\|D1` | Candles + VWAP for one timeframe (400 if invalid) |
-| `GET /api/history?metric=dvol\|oi\|funding&hours=1..336` | Persisted samples (400 on invalid metric/hours) |
-| `PATCH /api/settings` | Validated partial update of `mt5Offset`, `chartTf`, `savedLevels`, `risk`; returns saved settings or 400 |
-| `WS /ws` | `snapshot` on connect; coalesced `patch` (250 ms timer, ≤ ~4 Hz); `candles` after backfill; `pong`. Client messages: `{type:"ping",ts}` and `{type:"refresh"}` (max 16 KB) |
+| `GET /api/history?metric=dvol\|oi\|funding\|oi_total&hours=1..336` | Persisted samples (400 on invalid metric or blank/non-finite `hours`; clamps to 1–336) |
+| `PATCH /api/settings` | Validated partial update of `mt5Offset`, `chartTf`, `savedLevels`, `risk`; returns saved settings or 400. Retained for settings administration; the view-only browser UI does not call it |
+| `WS /ws` | `snapshot` on connect; coalesced `patch` (125 ms timer, up to 8 Hz); `candles` after backfill; `pong`. Client messages: `{type:"ping",ts}` and `{type:"refresh"}` (max 16 KB) |
 
 On reconnect the browser replaces local state with the fresh snapshot rather than merging stale
 data. `scripts/cdp.mjs` is a small dev helper for headless Chrome screenshots and UI smoke
@@ -176,13 +215,14 @@ checks (Chrome path can be overridden with `--chrome`).
 
 ```text
 shared/                  Domain types, timeframe metadata, thresholds, indicator math,
-                         lot sizing, regime tags (pure, unit-tested)
+                         lot sizing, option-chain aggregation, regime tags (pure, unit-tested)
 server/src/
   hub.ts                 Orchestrator: ingestion, derived state, coalesced patch scheduling,
                          settings/history API helpers, backfill, MT5 runner hookup
   server.ts              Fastify app, REST + WS endpoints, static web serving, shutdown
   ws-client.ts           Reconnecting WS client (timeouts, pings, backoff, rotation)
-  feeds/                 Binance, Bybit (+ REST poller), Coinbase (spot + book), Deribit
+  feeds/                 Binance, Bybit (+ REST poller), Coinbase (spot + book), Deribit,
+                         analytics.ts (derivative/sentiment JSON pollers)
   normalize/parsers.ts   Hand-rolled boundary guards and payload normalizers
   state/                 Flow, OI, liquidations, order book, candles/VWAP, health, settings, SQLite
   mt5.ts                 Optional read-only Python sidecar runner and output validator
@@ -209,7 +249,17 @@ secrets belong in the repository.
   BTCUSDT-only and snapshot-throttled; Bybit notional is estimated as size × bankruptcy price.
   Use the long/short split as a partial signal, not a full-market total.
 - **Venue specificity:** CVD/flow comes from whichever single venue is active (Binance primary,
-  Bybit failover); Bybit OI is venue-specific. Switching source or a >5 s gap resets flow windows.
+  Bybit failover); aggregate OI and the funding mean cover Binance + Bybit + OKX perpetuals only
+  and are withheld unless all three are fresh; long/short ratios are venue-specific snapshots
+  (Binance/Bybit). Switching flow source or a >5 s gap resets flow windows.
+- **Analytics are context, not forecasts:** long/short ratios, funding, options positioning,
+  Fear & Greed, open interest and observed liquidations are factual snapshots; none is a
+  directional call. Theoretical leverage levels ignore maintenance margin, fees and funding and
+  are not observed liquidation clusters. Deribit options stats refresh about once a minute and
+  cover Deribit BTC options only, not the full options market.
+- **The UI intentionally hides healthy feed/latency chrome.** Feed health and latency remain
+  available on `GET /api/health`; the UI only surfaces explicit stale/unavailable/offline
+  warnings. Tiles refresh live over WebSocket (UI patches coalesced at ~4 Hz).
 - **Spot vs MT5 candles:** the chart is Coinbase BTC-USD spot, not MT5 broker candles. Broker
   basis, spread, session boundaries and feed latency can differ. The manual basis offset aligns
   displayed spot levels to MT5, but it is an approximation; saved levels stay at MT5 prices.

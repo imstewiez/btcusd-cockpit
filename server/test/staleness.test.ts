@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocketServer } from "ws";
 import { Hub } from "../src/hub";
 import type { Logger } from "../src/logger";
-import type { BybitTickerFields, BookSnapshot } from "../src/normalize/parsers";
+import type { BybitTickerFields, BookSnapshot, RestCandle } from "../src/normalize/parsers";
 import { HealthRegistry } from "../src/state/health";
+import type { CandleStore } from "../src/state/candles";
 import type { OiTracker } from "../src/state/oi";
 import type { OrderBookTracker } from "../src/state/book";
 import { ReconnectingWs } from "../src/ws-client";
@@ -38,7 +40,10 @@ interface HubInternals {
   dvol: { value: number; ts: number } | null;
   expiry: { price: number; ts: number } | null;
   book: OrderBookTracker;
+  candles: CandleStore;
   oiTracker: OiTracker;
+  applyBybitFields: (fields: Partial<BybitTickerFields>, replaceNulls: boolean, now: number) => void;
+  refreshLevels: (now: number) => void;
 }
 
 function makeHub() {
@@ -122,6 +127,47 @@ describe("HealthRegistry staleness and reconnect states", () => {
     const quiet = h.snapshot(T0 + 3 * 86_400_000).find((s) => s.source === "events");
     expect(quiet).toMatchObject({ status: "ok", lastMessageAt: T0, staleAfterMs: null });
     expect(h.isFresh("events", T0 + 3 * 86_400_000)).toBe(true);
+  });
+
+  it("keeps a streaming source connecting after socket open until its first valid message", () => {
+    const h = new HealthRegistry();
+    h.register("stream", "Stream", 15_000);
+    h.register("events", "Events", null);
+
+    // Socket opened, no data yet: never reported ok/fresh for a streaming source.
+    h.setOpen("stream");
+    expect(h.snapshot(T0).find((s) => s.source === "stream")).toMatchObject({
+      status: "connecting",
+      lastMessageAt: null,
+      ageMs: null,
+    });
+    expect(h.isFresh("stream", T0 + 60_000)).toBe(false);
+
+    // Event-driven sources are ok as soon as the socket opens (quiet is normal).
+    h.setOpen("events");
+    expect(h.snapshot(T0).find((s) => s.source === "events")?.status).toBe("ok");
+    expect(h.isFresh("events", T0 + 60_000)).toBe(true);
+
+    // Reopening cannot promote the previous connection's last reading to fresh.
+    h.beat("stream", { receivedAt: T0 - 1_000 });
+    h.setReconnecting(["stream"], "socket closed");
+    h.setOpen("stream");
+    expect(h.snapshot(T0).find((s) => s.source === "stream")?.status).toBe("connecting");
+    h.beat("stream", { receivedAt: T0 });
+    expect(h.snapshot(T0).find((s) => s.source === "stream")?.status).toBe("ok");
+
+    // Defensive: an ok streaming source with no message timestamp is stale.
+    const raw = h as unknown as { entries: Map<string, { status: string; lastMessageAt: number | null }> };
+    const entry = raw.entries.get("stream");
+    if (entry) {
+      entry.status = "ok";
+      entry.lastMessageAt = null;
+    }
+    expect(h.snapshot(T0).find((s) => s.source === "stream")).toMatchObject({
+      status: "stale",
+      detail: "No valid data received yet",
+    });
+    expect(h.isFresh("stream", T0)).toBe(false);
   });
 
   it("marks a transport and its dependent sources as reconnecting", () => {
@@ -238,6 +284,35 @@ describe("Hub withholds derived metrics when feeds go stale or reconnect", () =>
     }
   });
 
+  it("ignores empty Bybit deltas for timestamp freshness and clears fields only on snapshots", () => {
+    const { hub, inner } = makeHub();
+    try {
+      inner.applyBybitFields(bybitFields(), true, T0);
+      expect(inner.bybitUpdatedAt).toBe(T0);
+
+      // Empty or null-only deltas must not refresh the ticker timestamp or fields.
+      inner.applyBybitFields({}, false, T0 + 5_000);
+      inner.applyBybitFields({ markPrice: null, openInterest: null }, false, T0 + 6_000);
+      expect(inner.bybitUpdatedAt).toBe(T0);
+      expect(inner.bybit.markPrice).toBe(50_010);
+      expect(inner.bybit.openInterest).toBe(100);
+
+      // A real delta refreshes the timestamp and only changes present keys.
+      inner.applyBybitFields({ markPrice: 50_020 }, false, T0 + 7_000);
+      expect(inner.bybitUpdatedAt).toBe(T0 + 7_000);
+      expect(inner.bybit.markPrice).toBe(50_020);
+      expect(inner.bybit.openInterest).toBe(100);
+
+      // An authoritative snapshot clears absent fields (no stale OI carried over).
+      inner.applyBybitFields(bybitFields({ markPrice: 50_030, openInterest: null, openInterestValue: null }), true, T0 + 8_000);
+      expect(inner.bybit.markPrice).toBe(50_030);
+      expect(inner.bybit.openInterest).toBeNull();
+      expect(inner.bybitUpdatedAt).toBe(T0 + 8_000);
+    } finally {
+      hub.stop();
+    }
+  });
+
   it("withholds Bybit-derived values immediately when the transport is reconnecting", () => {
     const { hub, inner } = makeHub();
     try {
@@ -256,6 +331,57 @@ describe("Hub withholds derived metrics when feeds go stale or reconnect", () =>
         detail: "socket closed (1006)",
       });
       expect(snap.regimeTags).toEqual([]);
+    } finally {
+      hub.stop();
+    }
+  });
+
+  it("keeps levels at their last valid timestamp while Coinbase spot is stale", () => {
+    const { hub, inner } = makeHub();
+    try {
+      const dayStart = Math.floor(T0 / 86_400_000) * 86_400;
+      const m5: RestCandle[] = [];
+      const lastBucket = Math.floor(T0 / 300_000) * 300_000;
+      for (let tMs = dayStart * 1000; tMs <= lastBucket; tMs += 300_000) {
+        const isOpen = tMs === dayStart * 1000;
+        m5.push({
+          time: tMs / 1000,
+          open: 50_000,
+          high: isOpen ? 50_100 : 50_050,
+          low: isOpen ? 49_900 : 49_950,
+          close: 50_000,
+          volume: 1,
+        });
+      }
+      inner.candles.applyBackfill("M5", m5, T0);
+      inner.candles.applyBackfill(
+        "D1",
+        [{ time: dayStart - 86_400, open: 49_000, high: 50_500, low: 48_000, close: 50_000, volume: 10 }],
+        T0,
+      );
+
+      hub.health.beat("coinbase_spot", { receivedAt: T0, latencyMs: 10 });
+      inner.refreshLevels(T0);
+      const live = hub.buildSnapshot(T0 + 1_000).levels;
+      expect(live.ts).toBe(T0);
+      expect(live.sessionHigh).toBe(50_100);
+      expect(live.sessionLow).toBe(49_900);
+      expect(live.previousDayHigh).toBe(50_500);
+      expect(live.vwap).not.toBeNull();
+
+      // +16s: spot (15s window) is stale; refresh must not advance ts or values.
+      inner.refreshLevels(T0 + 16_000);
+      const stale = hub.buildSnapshot(T0 + 16_000).levels;
+      expect(stale.ts).toBe(T0);
+      expect(stale.sessionHigh).toBe(50_100);
+      expect(stale.vwap).toBe(live.vwap);
+
+      // Recovery refreshes the levels and their timestamp again.
+      hub.health.beat("coinbase_spot", { receivedAt: T0 + 20_000, latencyMs: 9 });
+      inner.refreshLevels(T0 + 20_000);
+      const recovered = hub.buildSnapshot(T0 + 20_000).levels;
+      expect(recovered.ts).toBe(T0 + 20_000);
+      expect(recovered.sessionHigh).toBe(50_100);
     } finally {
       hub.stop();
     }
@@ -324,6 +450,41 @@ describe("ReconnectingWs failover", () => {
       client.stop();
       for (const socket of wss.clients) socket.terminate();
       await new Promise<void>((resolve) => wss.close(() => resolve()));
+    }
+  });
+
+  it("aborts a rejected handshake promptly and reconnects instead of waiting for the timeout", async () => {
+    let requests = 0;
+    const server = createServer();
+    server.on("upgrade", (_req, socket) => {
+      requests++;
+      socket.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const port = (server.address() as AddressInfo).port;
+    const details: string[] = [];
+
+    const client = new ReconnectingWs({
+      name: "reject-test",
+      url: `ws://127.0.0.1:${port}`,
+      logger: silent,
+      minBackoffMs: 25,
+      maxBackoffMs: 50,
+      handshakeTimeoutMs: 30_000,
+      protocolPingIntervalMs: 60_000,
+      onMessage: () => {},
+      onClose: (_code, detail) => details.push(detail),
+    });
+    try {
+      client.start();
+      // Two rejected handshakes in well under the 30s handshake timeout.
+      await waitFor(() => details.length >= 2, 2_000);
+      expect(details[0]).toContain("HTTP 403");
+      expect(requests).toBeGreaterThanOrEqual(2);
+    } finally {
+      client.stop();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
 });

@@ -35,7 +35,6 @@ export class ReconnectingWs {
   private rotationTimer: NodeJS.Timeout | null = null;
   private missedPongs = 0;
   private lastCloseDetail = "";
-  private openedAt: WebSocket | null = null;
 
   private readonly minBackoff: number;
   private readonly maxBackoff: number;
@@ -58,12 +57,15 @@ export class ReconnectingWs {
 
   stop(): void {
     this.stopped = true;
+    this.missedPongs = 0;
     this.clearTimers();
     if (this.ws) {
       const ws = this.ws;
       this.ws = null;
       try {
         ws.removeAllListeners();
+        // ws emits an asynchronous error if the handshake is still in flight.
+        ws.on("error", () => {});
         ws.terminate();
       } catch {
         // ignore
@@ -127,7 +129,6 @@ export class ReconnectingWs {
     ws.on("open", () => {
       if (this.ws !== ws) return;
       this.attempt = 0;
-      this.openedAt = ws;
       this.lastCloseDetail = "";
       this.missedPongs = 0;
       logger.info(`connected ${name}`);
@@ -171,18 +172,25 @@ export class ReconnectingWs {
     ws.on("unexpected-response", (_req, res) => {
       this.lastCloseDetail = `HTTP ${res.statusCode} on handshake`;
       logger.warn(`${name} handshake rejected: HTTP ${res.statusCode}`);
+      // Consume the body, then abort the handshake instead of leaving it hung
+      // until the handshake timeout. Terminate emits close and reconnects.
+      res.resume();
+      try {
+        ws.terminate();
+      } catch {
+        // ignore
+      }
     });
 
     ws.on("error", (err) => {
       if (this.ws !== ws) return;
-      this.lastCloseDetail = errorMessage(err);
+      if (!this.lastCloseDetail) this.lastCloseDetail = errorMessage(err);
       logger.debug(`${name} socket error: ${this.lastCloseDetail}`);
     });
 
     ws.on("close", (code, reasonBuf) => {
       if (this.ws !== ws) return;
       this.ws = null;
-      if (this.openedAt === ws) this.openedAt = null;
       this.clearTimers();
       const reason = reasonBuf.toString();
       const detail = this.lastCloseDetail || `closed (${code}${reason ? ` ${reason}` : ""})`;

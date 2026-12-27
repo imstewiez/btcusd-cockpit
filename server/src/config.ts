@@ -33,12 +33,16 @@ export interface AppConfig {
   binanceSymbol: string;
   binanceSymbolLower: string;
   binanceMarketUrl: string;
-  binancePublicUrl: string;
   bybitUrl: string;
   coinbaseWsUrl: string;
   coinbaseBookUrl: string;
   coinbaseRestUrl: string;
   deribitWsUrl: string;
+  deribitRestUrl: string;
+  binanceRestUrl: string;
+  bybitRestUrl: string;
+  okxRestUrl: string;
+  fearGreedUrl: string;
   mt5: {
     enabled: boolean;
     python: string;
@@ -58,12 +62,16 @@ export const config: AppConfig = {
   binanceSymbolLower: "btcusdt",
   // 2026 routed USD-M endpoints: bare /market and /public return HTTP 404; use /stream.
   binanceMarketUrl: "wss://fstream.binance.com/market/stream",
-  binancePublicUrl: "wss://fstream.binance.com/public/stream",
   bybitUrl: "wss://stream.bybit.com/v5/public/linear",
   coinbaseWsUrl: "wss://advanced-trade-ws.coinbase.com",
   coinbaseBookUrl: "wss://ws-feed.exchange.coinbase.com",
   coinbaseRestUrl: "https://api.exchange.coinbase.com",
   deribitWsUrl: "wss://www.deribit.com/ws/api/v2",
+  deribitRestUrl: "https://www.deribit.com/api/v2",
+  binanceRestUrl: "https://fapi.binance.com",
+  bybitRestUrl: "https://api.bybit.com",
+  okxRestUrl: "https://www.okx.com",
+  fearGreedUrl: "https://api.alternative.me/fng/",
   mt5: {
     enabled: str("MT5_SIDECAR", "auto") !== "off",
     python: str("MT5_PYTHON", "python"),
@@ -77,4 +85,6 @@ export const FRESH = {
   spotMs: 10_000,
   perpMs: 15_000,
   flowStaleMs: 12_000,
+  dvolMs: 20_000,
+  oiSampleMs: 30_000,
 } as const;

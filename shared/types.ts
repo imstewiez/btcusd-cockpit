@@ -32,6 +32,14 @@ export interface SourceHealth {
 /* Market data                                                         */
 /* ------------------------------------------------------------------ */
 
+export interface LiveQuote {
+  symbol: "BTC/USD" | "ETH/USD" | "SOL/USD";
+  bid: number;
+  ask: number;
+  changePct: number;
+  ts: number;
+}
+
 export interface ReferenceState {
   /** Best available BTC/USD reference price. */
   price: number;
@@ -39,7 +47,7 @@ export interface ReferenceState {
   source: string;
   /** Health source key backing this value. */
   healthSource: string;
-  kind: "spot" | "perp_mark_fallback";
+  kind: "spot" | "kraken_fallback" | "perp_mark_fallback";
   ts: number;
 }
 
@@ -50,7 +58,7 @@ export interface Mt5Equivalent {
   /** Manual MT5 spread offset, USD. */
   spread: number;
   fromSource: string;
-  kind: "spot" | "perp_mark_fallback";
+  kind: ReferenceState["kind"];
   refTs: number;
 }
 
@@ -122,10 +130,31 @@ export interface OiState {
   healthSource: string;
   ts: number;
   openInterestBtc: number;
-  openInterestUsd: number;
+  /** USD notional of open interest, null when neither venue value nor price is known. */
+  openInterestUsd: number | null;
   /** Price used to value OI when the venue does not supply USD OI directly. */
   price: number | null;
   windows: Record<OiWindowKey, OiWindow>;
+}
+
+export interface AggregateOiState {
+  source: string;
+  ts: number;
+  /** True only when all three venues are fresh; totals are never partial sums. */
+  complete: boolean;
+  totalBtc: number | null;
+  totalUsd: number | null;
+  venues: OiVenueState[];
+  /** Rolling deltas of the complete aggregate; not ready while incomplete. */
+  windows: Record<OiWindowKey, OiWindow>;
+}
+
+export interface OiVenueState {
+  venue: "Binance" | "Bybit" | "OKX";
+  openInterestBtc: number | null;
+  openInterestUsd: number | null;
+  ts: number | null;
+  fresh: boolean;
 }
 
 export interface FundingState {
@@ -136,6 +165,87 @@ export interface FundingState {
   ratePct: number;
   nextFundingTime: number | null;
   intervalHours: number | null;
+}
+
+export interface FundingVenueState {
+  venue: "Binance" | "Bybit" | "OKX";
+  ratePct: number | null;
+  nextFundingTime: number | null;
+  intervalHours: number | null;
+  ts: number | null;
+  fresh: boolean;
+}
+
+export interface FundingOverviewState {
+  ts: number;
+  /** True only when all three venues are fresh; mean is never a partial average. */
+  complete: boolean;
+  meanPct: number | null;
+  venues: FundingVenueState[];
+}
+
+export type LongShortKey =
+  | "binance_global_accounts"
+  | "binance_top_accounts"
+  | "binance_top_positions"
+  | "binance_taker"
+  | "bybit_accounts";
+
+export interface LongShortRow {
+  key: LongShortKey;
+  label: string;
+  venue: "Binance" | "Bybit";
+  /** Primary side share in percent (long accounts/positions, or taker buy volume). */
+  longPct: number | null;
+  /** Secondary side share in percent (short accounts/positions, or taker sell volume). */
+  shortPct: number | null;
+  /** Primary / secondary ratio. */
+  ratio: number | null;
+  ts: number | null;
+  fresh: boolean;
+  /** Recent ratio observations, oldest to newest (5m bars). */
+  series: number[];
+}
+
+export interface LongShortState {
+  ts: number;
+  rows: LongShortRow[];
+}
+
+export interface OptionsStrikeOi {
+  strike: number;
+  callOi: number;
+  putOi: number;
+}
+
+export interface OptionsState {
+  source: "Deribit";
+  ts: number;
+  expiryCount: number;
+  putOiBtc: number;
+  callOiBtc: number;
+  totalOiBtc: number;
+  putCallRatio: number | null;
+  putVolumeBtc: number;
+  callVolumeBtc: number;
+  volumePutCallRatio: number | null;
+  /** Nearest non-expired expiry with open interest (wire label like 26DEC26). */
+  nearestExpiry: string | null;
+  nearestExpiryTs: number | null;
+  maxPainStrike: number | null;
+  atmStrike: number | null;
+  atmIvPct: number | null;
+  /** Median underlying price across nearest-expiry quotes, when reported. */
+  underlyingPrice: number | null;
+  /** Nearest-expiry open interest by strike, ascending strike. */
+  strikes: OptionsStrikeOi[];
+}
+
+export interface FearGreedState {
+  value: number;
+  label: string;
+  /** Publish timestamp of the daily index reading (ms). */
+  ts: number;
 }
 
 export interface DvolState {
@@ -317,6 +427,7 @@ export interface Mt5SidecarInfo {
 /* ------------------------------------------------------------------ */
 
 export interface DashboardState {
+  kraken: LiveQuote[];
   serverTime: number;
   symbol: "BTCUSD";
   reference: ReferenceState | null;
@@ -328,8 +439,13 @@ export interface DashboardState {
   levels: LevelSet;
   flow: FlowState;
   oi: OiState | null;
+  oiAggregate: AggregateOiState;
   funding: FundingState | null;
+  fundingOverview: FundingOverviewState;
+  longShort: LongShortState;
   dvol: DvolState | null;
+  options: OptionsState | null;
+  fearGreed: FearGreedState | null;
   liquidations: LiquidationState;
   book: BookState | null;
   regimeTags: RegimeTag[];
@@ -339,6 +455,7 @@ export interface DashboardState {
 }
 
 export interface StatePatch {
+  kraken: LiveQuote[];
   serverTime: number;
   reference: ReferenceState | null;
   mt5Equivalent: Mt5Equivalent | null;
@@ -347,8 +464,13 @@ export interface StatePatch {
   levels: LevelSet;
   flow: FlowState;
   oi: OiState | null;
+  oiAggregate: AggregateOiState;
   funding: FundingState | null;
+  fundingOverview: FundingOverviewState;
+  longShort: LongShortState;
   dvol: DvolState | null;
+  options: OptionsState | null;
+  fearGreed: FearGreedState | null;
   liquidations: LiquidationState;
   book: BookState | null;
   regimeTags: RegimeTag[];
@@ -358,7 +480,7 @@ export interface StatePatch {
   lastCandles: Partial<Record<Timeframe, Candle>>;
   /** Latest VWAP value per timeframe. */
   lastVwap: Partial<Record<Timeframe, number | null>>;
-  /** Present only when settings changed. */
+  /** Current settings; included only when settingsVersion changed since the last patch. */
   settings?: Settings;
   settingsVersion: number;
 }
@@ -374,14 +496,3 @@ export type ServerMessage =
   | { type: "error"; message: string };
 
 export type ClientMessage = { type: "ping"; ts: number } | { type: "refresh" };
-
-export interface RiskSpecs {
-  accountCurrency: string;
-  tickSize: number;
-  tickValue: number;
-  volumeMin: number;
-  volumeMax: number;
-  volumeStep: number;
-  digits: number;
-  leverage: number;
-}

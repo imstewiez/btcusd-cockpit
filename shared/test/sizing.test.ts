@@ -151,5 +151,8 @@ describe("calculatePositionSize — invalid cases", () => {
     expect(calculatePositionSize({ ...BASE, volumeStep: 0 }).reason).toMatch(/Volume limits/);
     expect(calculatePositionSize({ ...BASE, leverage: 0 }).reason).toMatch(/Leverage/);
     expect(calculatePositionSize({ ...BASE, balance: Number.NaN }).reason).toMatch(/Balance/);
+    expect(calculatePositionSize({ ...BASE, tickSize: Number.POSITIVE_INFINITY }).reason).toMatch(/Tick size/);
+    expect(calculatePositionSize({ ...BASE, volumeStep: Number.POSITIVE_INFINITY }).reason).toMatch(/Volume limits/);
+    expect(calculatePositionSize({ ...BASE, volumeMax: Number.POSITIVE_INFINITY }).reason).toMatch(/Volume limits/);
   });
 });

@@ -14,6 +14,7 @@ import type { HealthRegistry } from "../state/health";
 import { ReconnectingWs } from "../ws-client";
 
 const PRODUCT = "BTC-USD";
+const SPOT_TTL = 15_000;
 
 export interface CoinbaseSpotFeedOptions {
   url: string;
@@ -21,6 +22,7 @@ export interface CoinbaseSpotFeedOptions {
   health: HealthRegistry;
   onTicker: (t: CoinbaseTicker) => void;
   onTrades: (trades: CoinbaseTrade[]) => void;
+  onReconnect?: () => void;
 }
 
 /**
@@ -30,9 +32,12 @@ export interface CoinbaseSpotFeedOptions {
  */
 export class CoinbaseSpotFeed {
   private ws: ReconnectingWs;
+  private lastTradesAt = Date.now();
+  private lastTickerAt = Date.now();
 
   constructor(private readonly opts: CoinbaseSpotFeedOptions) {
     const { logger, health } = opts;
+    let opened = false;
     this.ws = new ReconnectingWs({
       name: "coinbase-spot",
       url: opts.url,
@@ -44,8 +49,15 @@ export class CoinbaseSpotFeed {
         for (const channel of ["ticker", "market_trades", "heartbeats"]) {
           ws.send(JSON.stringify({ type: "subscribe", product_ids: [PRODUCT], channel }));
         }
+        if (opened || Date.now() - this.lastTradesAt > SPOT_TTL) opts.onReconnect?.();
+        this.lastTickerAt = this.lastTradesAt = Date.now();
+        opened = true;
       },
-      onMessage: (raw) => this.handle(raw),
+      onMessage: (raw, ws) => {
+        this.handle(raw);
+        // A transport can stay open with only heartbeats or a single channel.
+        if (Date.now() - Math.min(this.lastTickerAt, this.lastTradesAt) > 30_000) ws.terminate();
+      },
       onClose: (_code, detail) => health.setReconnecting(["coinbase_spot"], detail),
       onReconnecting: ({ detail }) => health.setReconnecting(["coinbase_spot"], detail),
     });
@@ -69,6 +81,8 @@ export class CoinbaseSpotFeed {
     if (msg.channel === "ticker") {
       const ticker = parseCoinbaseTicker(msg, PRODUCT);
       if (!ticker) return;
+      if (ticker.ts !== null && (now - ticker.ts > SPOT_TTL || ticker.ts > now + 5_000)) return;
+      this.lastTickerAt = now;
       health.beat("coinbase_spot", {
         receivedAt: now,
         latencyMs: ticker.ts !== null ? Math.min(60_000, Math.max(0, now - ticker.ts)) : undefined,
@@ -79,6 +93,13 @@ export class CoinbaseSpotFeed {
     if (msg.channel === "market_trades") {
       const trades = parseCoinbaseTrades(msg, PRODUCT, now);
       if (trades.length === 0) return;
+      // Snapshots and updates can arrive newest first. Exchange trade IDs
+      // disambiguate executions in the same millisecond after ISO parsing.
+      trades.sort((a, b) => a.ts - b.ts || Number(a.id) - Number(b.id));
+      const last = trades.at(-1)!;
+      if (now - last.ts > SPOT_TTL || last.ts > now + 5_000) return;
+      if (now - this.lastTradesAt > SPOT_TTL) opts.onReconnect?.();
+      this.lastTradesAt = now;
       health.beat("coinbase_spot", { receivedAt: now });
       opts.onTrades(trades);
       return;
@@ -174,14 +195,15 @@ export interface BackfillOptions {
   bars: number;
   nowMs: number;
   logger: Logger;
-  fetchStartMs?: number;
 }
 
 const REST_ATTEMPTS = 3;
 
 export async function fetchCoinbaseCandles(opts: BackfillOptions): Promise<unknown[] | null> {
   const { baseUrl, granularitySec, bars, nowMs, logger } = opts;
-  const start = opts.fetchStartMs ?? nowMs - granularitySec * 1000 * bars;
+  if (!Number.isInteger(bars) || bars < 1 || bars > 300) return null;
+  const step = granularitySec * 1000;
+  const start = (Math.floor(nowMs / step) - bars + 1) * step;
   const url =
     `${baseUrl}/products/${PRODUCT}/candles?granularity=${granularitySec}` +
     `&start=${encodeURIComponent(new Date(start).toISOString())}` +
@@ -197,6 +219,8 @@ export async function fetchCoinbaseCandles(opts: BackfillOptions): Promise<unkno
       });
       if (!res.ok) {
         const retryable = res.status === 429 || res.status >= 500;
+        // Drain the error body so the connection can be reused before retrying.
+        await res.text().catch(() => "");
         if (!retryable || attempt === REST_ATTEMPTS) {
           logger.warn(`coinbase candle backfill HTTP ${res.status} (gran ${granularitySec})`);
           return null;

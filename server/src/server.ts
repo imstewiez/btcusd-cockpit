@@ -9,6 +9,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { TIMEFRAMES } from "../../shared/timeframes";
 import type { ClientMessage, ServerMessage, Timeframe } from "../../shared/types";
 import { config } from "./config";
+import { createContext } from "./context";
 import { Hub } from "./hub";
 import { createLogger, errorMessage } from "./logger";
 import { PerfMonitor } from "./perf";
@@ -20,6 +21,8 @@ export interface HubServer {
 }
 
 export interface HubServerOptions {
+  /** Production waits for an exclusive listener before opening any upstream feed. */
+  listen?: { host: string; port: number };
   dbPath?: string;
   /** Tests pass false to avoid live network feeds and timers. */
   startFeeds?: boolean;
@@ -29,11 +32,24 @@ export interface HubServerOptions {
 const WS_PATH = "/ws";
 const WS_CLIENT_PING_MS = 30_000;
 
+/** Local browser clients only. Allow the local Vite proxy and native loopback clients. */
+function trustedHost(headers: IncomingMessage["headers"]): boolean {
+  if (!headers.host || !/^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(headers.host)) return false;
+  if (headers.origin === undefined) return true;
+  return /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(headers.origin);
+}
+
 export async function createHubServer(opts: HubServerOptions = {}): Promise<HubServer> {
   const logger = createLogger("http");
   const perf = new PerfMonitor();
   const hub = new Hub({ dbPath: opts.dbPath });
+  const context = createContext(opts.startFeeds !== false);
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024 });
+  app.addHook("onRequest", async (req,reply) => {
+    if (!trustedHost(req.headers)) return reply.code(403).send({error:"Local requests only"});
+    if (req.url.startsWith("/api/")) reply.header("Cache-Control", "no-store");
+    reply.header("X-Frame-Options", "DENY");
+  });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   const clients = new Map<WebSocket, { alive: boolean }>();
 
@@ -87,6 +103,11 @@ export async function createHubServer(opts: HubServerOptions = {}): Promise<HubS
 
   app.get("/api/state", async () => hub.buildSnapshot(Date.now()));
 
+  app.get("/api/context", async (_req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    return context.get(true);
+  });
+
   app.get("/api/candles", async (req, reply) => {
     const tf = (req.query as { tf?: string }).tf;
     if (!tf || !TIMEFRAMES.includes(tf as Timeframe)) {
@@ -96,8 +117,18 @@ export async function createHubServer(opts: HubServerOptions = {}): Promise<HubS
   });
 
   app.get("/api/history", async (req, reply) => {
-    const q = req.query as { metric?: string; hours?: string };
-    const res = hub.getHistory(q.metric ?? "", Number(q.hours ?? "24"));
+    const q = req.query as { metric?: string; hours?: unknown };
+    let hours = 24;
+    if (q.hours !== undefined) {
+      if (typeof q.hours !== "string" || q.hours.trim() === "") {
+        return reply.code(400).send({ error: "hours must be a finite number" });
+      }
+      hours = Number(q.hours);
+      if (!Number.isFinite(hours)) {
+        return reply.code(400).send({ error: "hours must be a finite number" });
+      }
+    }
+    const res = hub.getHistory(q.metric ?? "", hours);
     if (!res.ok) return reply.code(400).send({ error: res.error });
     return res.data;
   });
@@ -117,7 +148,7 @@ export async function createHubServer(opts: HubServerOptions = {}): Promise<HubS
     } catch {
       pathname = "";
     }
-    if (pathname !== WS_PATH) {
+    if (pathname !== WS_PATH || !trustedHost(req.headers)) {
       socket.destroy();
       return;
     }
@@ -151,7 +182,14 @@ export async function createHubServer(opts: HubServerOptions = {}): Promise<HubS
       }
     });
     ws.on("close", () => clients.delete(ws));
-    ws.on("error", () => clients.delete(ws));
+    ws.on("error", () => {
+      clients.delete(ws);
+      try {
+        ws.terminate();
+      } catch {
+        // ignore
+      }
+    });
   });
 
   const clientPingTimer = setInterval(() => {
@@ -190,10 +228,10 @@ export async function createHubServer(opts: HubServerOptions = {}): Promise<HubS
 
   await app.ready();
   perf.start();
-  if (opts.startFeeds !== false) hub.start();
 
   const close = async (): Promise<void> => {
     clearInterval(clientPingTimer);
+    context.close();
     perf.stop();
     for (const ws of clients.keys()) {
       try {
@@ -217,5 +255,17 @@ export async function createHubServer(opts: HubServerOptions = {}): Promise<HubS
     }
   };
 
+  if (opts.listen) {
+    try {
+      await app.listen(opts.listen);
+    } catch (error) {
+      await close();
+      throw error;
+    }
+  }
+  if (opts.startFeeds !== false) {
+    hub.start();
+    void context.get(true).catch(error => logger.warn(errorMessage(error)));
+  }
   return { app, hub, close };
 }

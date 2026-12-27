@@ -88,6 +88,23 @@ function connectWs(url: string): Promise<{ ws: WebSocket; messages: ServerMessag
 }
 
 describe("Hub HTTP API (feeds off)", () => {
+  it("limits the local account API to loopback hosts and origins", async () => {
+    const { server } = await start();
+    const read = (headers: Record<string,string>) =>
+      server.app.inject({ method:"GET", url:"/api/state", headers });
+    expect((await read({host:"outside.example"})).statusCode).toBe(403);
+    expect((await read({origin:"https://outside.example"})).statusCode).toBe(403);
+    const allowed = await read({origin:"http://127.0.0.1:5173"});
+    expect(allowed.statusCode).toBe(200);
+    expect(allowed.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("rejects a second listener on the same local port", async () => {
+    const { base } = await start();
+    await expect(createHubServer({ dbPath:":memory:", startFeeds:false, serveStatic:false,
+      listen:{host:"127.0.0.1",port:Number(new URL(base).port)} })).rejects.toMatchObject({code:"EADDRINUSE"});
+    expect((await fetch(base+"/api/health")).ok).toBe(true);
+  });
   it("serves /api/health with hub stats, feed registry and backfill flags", async () => {
     const { base } = await start();
     const res = await fetch(`${base}/api/health`);
@@ -114,6 +131,13 @@ describe("Hub HTTP API (feeds off)", () => {
       "bybit",
       "bybit_liq",
       "deribit",
+      "binance_oi",
+      "binance_stats",
+      "bybit_ratio",
+      "okx",
+      "deribit_options",
+      "fear_greed",
+      "kraken",
     ]);
     for (const s of body.sources) expect(s.status).toBe("connecting");
     expect(body.sources.find((s) => s.source === "binance_liq")?.staleAfterMs).toBeNull();
@@ -133,8 +157,15 @@ describe("Hub HTTP API (feeds off)", () => {
     expect(state.perp).toBeNull();
     expect(state.basis).toMatchObject({ spot: null, perpMark: null, abs: null, pct: null, ts: null });
     expect(state.oi).toBeNull();
+    expect(state.oiAggregate).toMatchObject({ complete: false, totalBtc: null, totalUsd: null });
+    expect(state.oiAggregate.venues.map((v: { venue: string }) => v.venue)).toEqual(["Binance", "Bybit", "OKX"]);
     expect(state.funding).toBeNull();
+    expect(state.fundingOverview).toMatchObject({ complete: false, meanPct: null });
+    expect(state.longShort.rows).toHaveLength(5);
+    expect(state.longShort.rows.every((r: { fresh: boolean; ratio: number | null }) => !r.fresh && r.ratio === null)).toBe(true);
     expect(state.dvol).toBeNull();
+    expect(state.options).toBeNull();
+    expect(state.fearGreed).toBeNull();
     expect(state.book).toBeNull();
     expect(state.regimeTags).toEqual([]);
     expect(state.liquidations).toMatchObject({
@@ -159,7 +190,7 @@ describe("Hub HTTP API (feeds off)", () => {
     });
     expect(state.candles).toEqual({ M1: [], M5: [], M15: [], H1: [], D1: [] });
     expect(state.vwap).toEqual({ M1: [], M5: [], M15: [], H1: [], D1: [] });
-    expect(state.health).toHaveLength(7);
+    expect(state.health).toHaveLength(14);
     expect(state.settings.chartTf).toBe("M5");
     expect(state.settings.risk.balance).toBe(10_000);
   });
@@ -192,6 +223,8 @@ describe("Hub HTTP API (feeds off)", () => {
     const { base } = await start({ dbPath });
     expect((await fetch(`${base}/api/history?metric=bad`)).status).toBe(400);
     expect((await fetch(`${base}/api/history?metric=dvol&hours=abc`)).status).toBe(400);
+    expect((await fetch(`${base}/api/history?metric=dvol&hours=`)).status).toBe(400);
+    expect((await fetch(`${base}/api/history?metric=dvol&hours=%20`)).status).toBe(400);
     const res = await fetch(`${base}/api/history?metric=dvol&hours=24`);
     expect(res.status).toBe(200);
     const body = await json<{ metric: string; hours: number; points: Array<{ ts: number; value: number }> }>(res);
@@ -204,6 +237,11 @@ describe("Hub HTTP API (feeds off)", () => {
     const wide = await json<{ hours: number; points: unknown[] }>(await fetch(`${base}/api/history?metric=dvol&hours=9999`));
     expect(wide.hours).toBe(336);
     expect(wide.points.length).toBe(4);
+
+    // Aggregate OI history metric is accepted.
+    const agg = await fetch(`${base}/api/history?metric=oi_total&hours=24`);
+    expect(agg.status).toBe(200);
+    expect(await json<{ metric: string; points: unknown[] }>(agg)).toMatchObject({ metric: "oi_total", points: [] });
   });
 
   it("PATCH /api/settings merges, rejects invalid input without changes, and persists across restart", async () => {
@@ -277,7 +315,7 @@ describe("Hub WebSocket /ws", () => {
     if (snapshot.type === "snapshot") {
       expect(snapshot.data.symbol).toBe("BTCUSD");
       expect(snapshot.data.reference).toBeNull();
-      expect(snapshot.data.health).toHaveLength(7);
+      expect(snapshot.data.health).toHaveLength(14);
     }
 
     const health = await json<{ wsClients: number }>(await fetch(`${base}/api/health`));
@@ -331,7 +369,7 @@ describe("Hub WebSocket /ws", () => {
 
     const patch = await client.waitFor((m) => m.type === "patch" && m.data.settings?.mt5Offset.basis === 12.5, 3_000);
     const elapsed = Date.now() - t0;
-    expect(elapsed).toBeGreaterThanOrEqual(200); // ran through the 250ms coalescing timer
+    expect(elapsed).toBeGreaterThanOrEqual(100); // ran through the 125ms coalescing timer
     expect(patch.type).toBe("patch");
     if (patch.type === "patch") {
       expect(patch.data.settingsVersion).toBe(3);
@@ -341,7 +379,7 @@ describe("Hub WebSocket /ws", () => {
       expect(patch.data.lastCandles).toEqual({});
       expect(patch.data.lastVwap).toEqual({ M1: null, M5: null, M15: null, H1: null, D1: null });
       expect(patch.data.regimeTags).toEqual([]);
-      expect(patch.data.health).toHaveLength(7);
+      expect(patch.data.health).toHaveLength(14);
     }
     const patches = client.messages.filter((m) => m.type === "patch");
     expect(patches.length).toBeLessThanOrEqual(2);

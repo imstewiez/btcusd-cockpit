@@ -7,7 +7,6 @@ export interface CockpitView {
   candles: Record<Timeframe, Candle[]>;
   vwap: Record<Timeframe, (number | null)[]>;
   connected: boolean;
-  rttMs: number | null;
   lastMessageAt: number | null;
   reconnectAttempt: number;
   /** Bumped on every full snapshot/candles replacement (for chart full reloads). */
@@ -62,10 +61,14 @@ function applyPatch(
     const prevArr = candles[tf];
     const last = prevArr[prevArr.length - 1];
     let nextArr: Candle[];
+    let trimmed = 0;
     if (!last || c.time > last.time) {
       nextArr = [...prevArr, c];
       const max = (CANDLE_LIMITS[tf] ?? 300) + 20;
-      if (nextArr.length > max) nextArr.splice(0, nextArr.length - max);
+      if (nextArr.length > max) {
+        trimmed = nextArr.length - max;
+        nextArr.splice(0, trimmed);
+      }
     } else if (c.time === last.time) {
       nextArr = [...prevArr.slice(0, -1), c];
     } else {
@@ -77,13 +80,19 @@ function applyPatch(
     }
     candles[tf] = nextArr;
 
-    if (lastVwap && tf in lastVwap) {
-      const serverVwap = lastVwap[tf] ?? null;
+    // Keep VWAP aligned by index when old bars were trimmed from the front,
+    // even if this patch carries no VWAP value for the timeframe.
+    const hasVwap = lastVwap !== undefined && tf in lastVwap;
+    if (trimmed > 0 || hasVwap) {
       const va = [...vwap[tf]];
-      const idx = nextArr.length - 1;
-      while (va.length < idx) va.push(null);
-      if (va.length === idx) va.push(serverVwap);
-      else va[idx] = serverVwap;
+      if (trimmed > 0) va.splice(0, trimmed);
+      if (hasVwap) {
+        const serverVwap = lastVwap[tf] ?? null;
+        const idx = nextArr.length - 1;
+        while (va.length < idx) va.push(null);
+        if (va.length === idx) va.push(serverVwap);
+        else va[idx] = serverVwap;
+      }
       if (va.length > nextArr.length) va.length = nextArr.length;
       if (!vwapCloned) {
         vwap = { ...vwap };
@@ -108,7 +117,6 @@ export function useCockpit(): CockpitView {
     vwap: emptyVwap(),
   });
   const [connected, setConnected] = useState(false);
-  const [rttMs, setRttMs] = useState<number | null>(null);
   const [lastMessageAt, setLastMessageAt] = useState<number | null>(null);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const [dataVersion, setDataVersion] = useState(0);
@@ -119,6 +127,7 @@ export function useCockpit(): CockpitView {
     let reconnectTimer: number | null = null;
     let pingTimer: number | null = null;
     let attempt = 0;
+    let dataReceived = Date.now();
 
     const clearTimers = (): void => {
       if (reconnectTimer !== null) {
@@ -150,7 +159,12 @@ export function useCockpit(): CockpitView {
         return;
       }
       const now = Date.now();
-      setLastMessageAt(now);
+      if (msg.type === "snapshot" || msg.type === "patch") {
+        // A tab resuming after sleep can receive a backlog before fresh quotes.
+        if (now - msg.data.serverTime > 5000) return;
+        dataReceived = now;
+        setLastMessageAt(now);
+      }
       if (msg.type === "snapshot") {
         const d = msg.data;
         setView({ snapshot: d, candles: cloneCandles(d.candles), vwap: cloneVwap(d.vwap) });
@@ -172,61 +186,81 @@ export function useCockpit(): CockpitView {
         });
         setDataVersion((v) => v + 1);
       } else if (msg.type === "pong") {
-        setRttMs(Math.max(0, Math.round(now - msg.ts)));
+        // heartbeat only; latency is intentionally not shown in the UI
       }
     };
 
     const connect = (): void => {
       if (disposed) return;
       const proto = window.location.protocol === "https:" ? "wss" : "ws";
+      let socket: WebSocket;
       try {
-        ws = new WebSocket(`${proto}://${window.location.host}/ws`);
+        socket = new WebSocket(`${proto}://${window.location.host}/ws`);
       } catch {
         setConnected(false);
         scheduleReconnect();
         return;
       }
-      ws.onopen = () => {
-        if (disposed) {
-          ws?.close();
+      ws = socket;
+      dataReceived = Date.now();
+      socket.onopen = () => {
+        if (disposed || ws !== socket) {
+          socket.close();
           return;
         }
         attempt = 0;
         setReconnectAttempt(0);
+        setLastMessageAt(null);
         setConnected(true);
-        setRttMs(null);
         if (pingTimer !== null) window.clearInterval(pingTimer);
         const sendPing = (): void => {
-          if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "ping", ts: Date.now() }));
+          if (ws === socket && socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ type: "ping", ts: Date.now() }));
           }
         };
-        // Measure RTT right away instead of leaving "RTT — ms" for the first interval.
+        // Keep the socket active independently of data freshness.
         sendPing();
         pingTimer = window.setInterval(sendPing, 5_000);
       };
-      ws.onmessage = handleMessage;
-      ws.onerror = () => {
+      socket.onmessage = (ev) => {
+        if (ws === socket) handleMessage(ev);
+      };
+      socket.onerror = () => {
+        if (ws !== socket) return;
         try {
-          ws?.close();
+          socket.close();
         } catch {
           // ignore
         }
       };
-      ws.onclose = () => {
+      socket.onclose = () => {
+        if (ws !== socket) return;
         if (pingTimer !== null) {
           window.clearInterval(pingTimer);
           pingTimer = null;
         }
         setConnected(false);
-        setRttMs(null);
         if (!disposed) scheduleReconnect();
       };
     };
 
+    const checkSocket = () => {
+      if (disposed || !ws || reconnectTimer !== null || Date.now()-dataReceived < 8_000) return;
+      // Handles a half-open connection, including pongs with no market patches.
+      const previous = ws;
+      ws = null;
+      clearTimers();
+      previous.close();
+      setConnected(false);
+      scheduleReconnect();
+    };
+    const watchdog = window.setInterval(checkSocket, 2000);
+    document.addEventListener("visibilitychange", checkSocket);
     connect();
     return () => {
       disposed = true;
+      clearInterval(watchdog);
+      document.removeEventListener("visibilitychange", checkSocket);
       clearTimers();
       if (ws) {
         try {
@@ -242,5 +276,5 @@ export function useCockpit(): CockpitView {
     };
   }, []);
 
-  return { ...view, connected, rttMs, lastMessageAt, reconnectAttempt, dataVersion };
+  return { ...view, connected, lastMessageAt, reconnectAttempt, dataVersion };
 }

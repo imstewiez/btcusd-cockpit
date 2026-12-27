@@ -69,7 +69,9 @@ describe("Binance USD-M parsers", () => {
   it("rejects other symbols, event types and non-positive sizes", () => {
     expect(parseBinanceAggTrade({ e: "aggTrade", s: "ETHUSDT", p: 1, q: 1, T: 1 }, "BTCUSDT")).toBeNull();
     expect(parseBinanceAggTrade({ e: "depthUpdate", s: "BTCUSDT", p: 1, q: 1, T: 1 }, "BTCUSDT")).toBeNull();
-    expect(parseBinanceAggTrade({ e: "aggTrade", s: "BTCUSDT", p: 1, q: 0, T: 1 }, "BTCUSDT")).toBeNull();
+    expect(parseBinanceAggTrade({ e: "aggTrade", s: "BTCUSDT", p: 1, q: 0, T: 1, m: true }, "BTCUSDT")).toBeNull();
+    // m is required: unknown maker/taker side is rejected rather than guessed.
+    expect(parseBinanceAggTrade({ e: "aggTrade", s: "BTCUSDT", p: 1, q: 1, T: 1 }, "BTCUSDT")).toBeNull();
     expect(parseBinanceAggTrade(null, "BTCUSDT")).toBeNull();
   });
 
@@ -96,6 +98,8 @@ describe("Binance USD-M parsers", () => {
       nextFundingTime: null,
       ts: 2,
     });
+    // Missing event time E must not fall back to next-funding time T.
+    expect(parseBinanceMarkPrice({ e: "markPriceUpdate", s: "BTCUSDT", p: 1, T: 99 }, "BTCUSDT")).toBeNull();
     expect(parseBinanceMarkPrice({ e: "markPriceUpdate", s: "ETHUSDT", p: 1, E: 2 }, "BTCUSDT")).toBeNull();
   });
 
@@ -159,8 +163,11 @@ describe("Bybit V5 parsers", () => {
       fundingIntervalHour: 8,
       lastPrice: null,
       highPrice24h: null,
+      indexPrice: null,
     });
-    expect("indexPrice" in (msg?.fields ?? {})).toBe(false);
+    // Snapshot is authoritative for every field so old values are cleared.
+    expect("indexPrice" in (msg?.fields ?? {})).toBe(true);
+    expect(Object.keys(msg?.fields ?? {})).toHaveLength(13);
   });
 
   it("parses a ticker delta without letting malformed fields wipe values", () => {
@@ -238,6 +245,9 @@ describe("Bybit V5 parsers", () => {
     expect(parseBybitRestTicker({ ...raw, retCode: 10001 }, "BTCUSDT")).toBeNull();
     expect(parseBybitRestTicker({ retCode: 0, result: { list: [{ symbol: "ETHUSDT" }] } }, "BTCUSDT")).toBeNull();
     expect(parseBybitRestTicker({ retCode: 0, result: { list: [] } }, "BTCUSDT")).toBeNull();
+    // A ticker without a usable mark price is rejected instead of clearing fields.
+    expect(parseBybitRestTicker({ retCode: 0, result: { list: [{ symbol: "BTCUSDT", openInterest: "71147" }] } }, "BTCUSDT")).toBeNull();
+    expect(parseBybitRestTicker({ retCode: 0, result: { list: [{ symbol: "BTCUSDT", markPrice: "0" }] } }, "BTCUSDT")).toBeNull();
   });
 });
 
@@ -277,7 +287,7 @@ describe("Coinbase parsers", () => {
     expect(isCoinbaseHeartbeat("x")).toBe(false);
   });
 
-  it("parses market_trades and falls back to receive time when trade time is missing", () => {
+  it("parses market_trades and skips trades with missing or invalid timestamps", () => {
     const raw = {
       channel: "market_trades",
       events: [
@@ -285,6 +295,8 @@ describe("Coinbase parsers", () => {
           trades: [
             { product_id: PRODUCT, price: "50000", size: "0.1", time: "2026-12-25T12:00:00.000Z", trade_id: "abc" },
             { product_id: PRODUCT, price: "50001", size: "0.2", trade_id: 77, time: "garbage" },
+            { product_id: PRODUCT, price: "50002", size: "0.2", trade_id: 78 },
+            { product_id: PRODUCT, price: "50003", size: "0.3", time: "2026-12-25T12:00:01.000Z" },
             { product_id: PRODUCT, price: "0", size: "1", trade_id: "bad" },
             { product_id: "ETH-USD", price: "1", size: "1", trade_id: "other" },
           ],
@@ -300,7 +312,9 @@ describe("Coinbase parsers", () => {
       qty: 0.1,
       ts: Date.parse("2026-12-25T12:00:00.000Z"),
     });
-    expect(trades[1]).toEqual({ id: "77", price: 50001, qty: 0.2, ts: now });
+    // No trade_id: emit an empty id so the hub does not dedupe distinct trades
+    // that merely share time/price/size.
+    expect(trades[1]).toMatchObject({ id: "", price: 50003, qty: 0.3 });
     expect(parseCoinbaseTrades({ channel: "ticker", events: [] }, PRODUCT, now)).toEqual([]);
   });
 
@@ -374,18 +388,20 @@ describe("Coinbase parsers", () => {
       [1_798_232_461, 100, 110, 101, 105, 2], // floors to ...460? see below
       [1_798_232_700, 100, 110, 101, 106, 3],
       [1_798_232_400, 100, 110, 101, 104, 1],
-      [1_798_232_400, 100, 110, 101, 999, 9], // duplicate minute: last wins
+      [1_798_232_400, 100, 110, 101, 108, 9], // duplicate minute: last wins
+      [1_798_232_400, 100, 110, 101, 999, 9], // close above high -> rejected
       [1_798_232_000, 110, 100, 101, 105, 1], // high < low -> rejected
       [1_798_232_000, 100, 110, 101, 0, 1], // non-positive close -> rejected
       [1_798_232_000, 100, 110, 101, 105], // too short -> rejected
-      [1_798_232_000, 100, 110, 101, 105, -3], // negative volume clamped to 0
+      [1_798_232_000, 100, 110, 101, 105, -3], // negative volume -> rejected (not clamped)
+      [1_798_232_000, 100, 104, 101, 105, 1], // close above high -> rejected
+      [1_798_232_000, 106, 110, 100, 105, 1], // open below low -> rejected
       "garbage",
     ]);
-    expect(out.map((c) => c.close)).toEqual([105, 999, 105, 106]);
-    expect(out[0]).toEqual({ time: 1_798_231_980, open: 101, high: 110, low: 100, close: 105, volume: 0 });
-    expect(out[1]).toMatchObject({ time: 1_798_232_400, close: 999, volume: 9 });
-    expect(out[2]).toMatchObject({ time: 1_798_232_460, close: 105, volume: 2 });
-    expect(out[3]).toMatchObject({ time: 1_798_232_700, close: 106, volume: 3 });
+    expect(out.map((c) => c.close)).toEqual([108, 105, 106]);
+    expect(out[0]).toMatchObject({ time: 1_798_232_400, close: 108, volume: 9 });
+    expect(out[1]).toMatchObject({ time: 1_798_232_460, close: 105, volume: 2 });
+    expect(out[2]).toMatchObject({ time: 1_798_232_700, close: 106, volume: 3 });
     expect(parseCoinbaseRestCandles({})).toEqual([]);
   });
 });

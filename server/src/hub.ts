@@ -1,19 +1,29 @@
-import { computeSessionLevels, lastDefined, priceChangePct } from "../../shared/indicators";
+import { computeSessionLevels, priceChangePct } from "../../shared/indicators";
 import { computeRegimeTags } from "../../shared/regime";
-import { CANDLE_LIMITS, COINBASE_GRANULARITY, TIMEFRAMES } from "../../shared/timeframes";
+import { TIMEFRAMES } from "../../shared/timeframes";
 import type {
+  AggregateOiState,
   BasisState,
   BookState,
   Candle,
   DashboardState,
   DvolState,
+  FearGreedState,
   FlowState,
+  FundingOverviewState,
   FundingState,
+  FundingVenueState,
   LevelSet,
   LiquidationState,
+  LongShortRow,
+  LongShortState,
   Mt5SidecarInfo,
   Mt5Equivalent,
   OiState,
+  OiVenueState,
+  OiWindow,
+  OiWindowKey,
+  OptionsState,
   PerpState,
   ReferenceState,
   RegimeTag,
@@ -22,14 +32,17 @@ import type {
   Timeframe,
 } from "../../shared/types";
 import { config, FRESH } from "./config";
+import { createAnalyticsFeeds } from "./feeds/analytics";
+import type { BinanceStatsSnapshot } from "./feeds/analytics";
 import { BinanceFeed } from "./feeds/binance";
 import { BybitFeed, BybitRestPoller } from "./feeds/bybit";
-import { CoinbaseBookFeed, CoinbaseSpotFeed, fetchCoinbaseCandles } from "./feeds/coinbase";
+import { CoinbaseHistory } from "./feeds/candle-history";
+import { KrakenTicker } from "./feeds/kraken";
+import { CoinbaseBookFeed, CoinbaseSpotFeed } from "./feeds/coinbase";
 import { DeribitFeed } from "./feeds/deribit";
 import { createLogger, errorMessage } from "./logger";
 import type { Logger } from "./logger";
 import { Mt5Runner } from "./mt5";
-import { parseCoinbaseRestCandles } from "./normalize/parsers";
 import type {
   BinanceAggTrade,
   BinanceMarkPrice,
@@ -37,6 +50,7 @@ import type {
   CoinbaseTicker,
   CoinbaseTrade,
   DeribitMsg,
+  RatioPoint,
   RestCandle,
 } from "./normalize/parsers";
 import { OrderBookTracker } from "./state/book";
@@ -61,11 +75,35 @@ interface SpotState {
   ts: number;
 }
 
-const METRICS = ["dvol", "oi", "funding"] as const;
+const METRICS = ["dvol", "oi", "funding", "oi_total"] as const;
 export type HistoryMetric = (typeof METRICS)[number];
 export const HISTORY_METRICS: readonly HistoryMetric[] = METRICS;
 const HISTORY_RETENTION_MS = 14 * 86_400_000;
-const BROADCAST_COALESCE_MS = 250;
+const BROADCAST_COALESCE_MS = 125;
+
+/** Poll cadence source health windows for the analytics REST pollers. */
+const ANALYTICS_FRESH = {
+  binanceOiMs: 25_000,
+  binanceStatsMs: 75_000,
+  bybitRatioMs: 75_000,
+  okxMs: 25_000,
+  optionsMs: 180_000,
+  fearGreedMs: 900_000,
+  /** A 5m ratio bar older than this is treated as stale even if the poll succeeds. */
+  ratioBarMaxAgeMs: 30 * 60_000,
+} as const;
+
+const OI_WINDOW_SEC: Record<OiWindowKey, number> = { "1m": 60, "5m": 300, "15m": 900, "1h": 3600 };
+
+function emptyOiWindows(): Record<OiWindowKey, OiWindow> {
+  const out = {} as Record<OiWindowKey, OiWindow>;
+  for (const key of Object.keys(OI_WINDOW_SEC) as OiWindowKey[]) {
+    out[key] = { ready: false, windowSec: OI_WINDOW_SEC[key], spanSec: null, deltaBtc: null, deltaPct: null };
+  }
+  return out;
+}
+
+const OKX_INST_ID = "BTC-USDT-SWAP";
 
 function emptyBybit(): BybitTickerFields {
   return {
@@ -118,19 +156,20 @@ export class Hub {
   private readonly candles = new CandleStore();
   private readonly flow = new FlowTracker();
   private readonly oiTracker = new OiTracker();
+  private readonly aggregateOiTracker = new OiTracker();
   private readonly liq = new LiquidationTracker();
   private readonly book = new OrderBookTracker();
+  private readonly kraken = new KrakenTicker(this.health, () => this.markDirty());
 
   private settings: Settings;
   private settingsVersion = 1;
+  private lastPatchSettingsVersion = 0;
   private hooks: HubHooks = {};
 
   private started = false;
   private stopped = false;
   private feeds: Array<{ start(): void; stop(): void }> = [];
   private timers: NodeJS.Timeout[] = [];
-  private backfillTimers = new Set<NodeJS.Timeout>();
-  private backfillAttempts: Record<Timeframe, number> = { M1: 0, M5: 0, M15: 0, H1: 0, D1: 0 };
   private dirty = false;
   private broadcastTimer: NodeJS.Timeout | null = null;
 
@@ -141,6 +180,13 @@ export class Hub {
   private dvol: { value: number; ts: number } | null = null;
   private expiry: { price: number; ts: number } | null = null;
   private lastBybitOiSampleAt = 0;
+  private lastAggregateOiSampleAt = 0;
+  private binanceOi: { oiBtc: number; ts: number } | null = null;
+  private binanceStats: { snap: BinanceStatsSnapshot; ts: number } | null = null;
+  private bybitAccounts: { points: RatioPoint[]; ts: number } | null = null;
+  private okx: { oiBtc: number; oiUsd: number; fundingPct: number; nextFundingTime: number; ts: number } | null = null;
+  private options: OptionsState | null = null;
+  private fearGreed: FearGreedState | null = null;
 
   private levels: LevelSet;
   private regimeTags: RegimeTag[] = [];
@@ -159,6 +205,8 @@ export class Hub {
     try {
       const seed = this.db.loadSamples("oi", now - 3_700_000, 600);
       this.oiTracker.seed(seed.map((r) => ({ ts: r.ts, oiBtc: r.value })));
+      const seedAgg = this.db.loadSamples("oi_total", now - 3_700_000, 600);
+      this.aggregateOiTracker.seed(seedAgg.map((r) => ({ ts: r.ts, oiBtc: r.value })));
       for (const m of METRICS) this.db.pruneSamples(m, now - HISTORY_RETENTION_MS);
     } catch (err) {
       this.logger.warn(`persistence init warning: ${errorMessage(err)}`);
@@ -173,6 +221,13 @@ export class Hub {
     this.health.register("bybit", "Bybit linear", 10_000);
     this.health.register("bybit_liq", "Bybit liq", null);
     this.health.register("deribit", "Deribit DVOL", 20_000);
+    this.health.register("binance_oi", "Binance OI", ANALYTICS_FRESH.binanceOiMs);
+    this.health.register("binance_stats", "Binance ratios", ANALYTICS_FRESH.binanceStatsMs);
+    this.health.register("bybit_ratio", "Bybit account ratio", ANALYTICS_FRESH.bybitRatioMs);
+    this.health.register("okx", "OKX perp", ANALYTICS_FRESH.okxMs);
+    this.health.register("deribit_options", "Deribit options", ANALYTICS_FRESH.optionsMs);
+    this.health.register("fear_greed", "Fear & Greed", ANALYTICS_FRESH.fearGreedMs);
+    this.health.register("kraken", "Kraken BTC/USD", 10_000);
   }
 
   setHooks(hooks: HubHooks): void {
@@ -232,7 +287,9 @@ export class Hub {
       health: this.health,
       onSnapshot: (fields) => {
         const now = Date.now();
-        this.applyBybitFields(fields, false, now);
+        // REST tickers is a full authoritative snapshot, so absent fields clear
+        // stale prior values; a malformed payload is rejected by the parser.
+        this.applyBybitFields(fields, true, now);
         if (fields.openInterest !== null) {
           this.oiTracker.record(now, fields.openInterest);
           this.lastBybitOiSampleAt = now;
@@ -241,12 +298,18 @@ export class Hub {
       },
     });
 
+    const history = new CoinbaseHistory({
+      baseUrl: config.coinbaseRestUrl,
+      logger: this.logger,
+      onBars: (tf, bars) => this.onHistory(tf, bars),
+    });
     const coinbaseSpot = new CoinbaseSpotFeed({
       url: config.coinbaseWsUrl,
       logger: createLogger("coinbase-spot"),
       health: this.health,
       onTicker: (t) => this.onCoinbaseTicker(t),
       onTrades: (trades) => this.onCoinbaseTrades(trades),
+      onReconnect: () => history.recover(),
     });
 
     const coinbaseBook = new CoinbaseBookFeed({
@@ -270,20 +333,50 @@ export class Hub {
       onMessage: (msg) => this.onDeribit(msg),
     });
 
-    this.feeds = [binanceFeed, bybitFeed, bybitRest, coinbaseSpot, coinbaseBook, deribit];
+    const analyticsFeeds = createAnalyticsFeeds({
+      binanceRestUrl: config.binanceRestUrl,
+      bybitRestUrl: config.bybitRestUrl,
+      okxRestUrl: config.okxRestUrl,
+      deribitRestUrl: config.deribitRestUrl,
+      fearGreedUrl: config.fearGreedUrl,
+      binanceSymbol: config.binanceSymbol,
+      bybitSymbol: config.binanceSymbol,
+      okxInstId: OKX_INST_ID,
+      logger: createLogger("analytics"),
+      health: this.health,
+      callbacks: {
+        onBinanceOi: (snap) => {
+          this.binanceOi = { oiBtc: snap.oiBtc, ts: Date.now() };
+          this.markDirty();
+        },
+        onBinanceStats: (snap) => {
+          this.binanceStats = { snap, ts: Date.now() };
+          this.markDirty();
+        },
+        onBybitAccounts: (points) => {
+          this.bybitAccounts = { points, ts: Date.now() };
+          this.markDirty();
+        },
+        onOkx: (snap) => {
+          this.okx = { ...snap, ts: Date.now() };
+          this.markDirty();
+        },
+        onOptions: (options) => {
+          this.options = options;
+          this.markDirty();
+        },
+        onFearGreed: (fg) => {
+          this.fearGreed = fg;
+          this.markDirty();
+        },
+      },
+    });
+
+    this.feeds = [binanceFeed, bybitFeed, bybitRest, coinbaseSpot, coinbaseBook, deribit, history, this.kraken, ...analyticsFeeds];
     for (const f of this.feeds) f.start();
 
     this.timers.push(setInterval(() => this.tick(), 1_000));
     this.timers.push(setInterval(() => this.persist(), 15_000));
-
-    // Candle backfill (never blocks feeds or HTTP).
-    TIMEFRAMES.forEach((tf, i) => {
-      const timer = setTimeout(() => {
-        this.backfillTimers.delete(timer);
-        void this.backfillTf(tf);
-      }, 200 + i * 150);
-      this.backfillTimers.add(timer);
-    });
 
     this.mt5Runner = new Mt5Runner({
       enabled: config.mt5.enabled,
@@ -312,8 +405,6 @@ export class Hub {
     }
     for (const t of this.timers) clearInterval(t);
     this.timers = [];
-    for (const t of this.backfillTimers) clearTimeout(t);
-    this.backfillTimers.clear();
     for (const f of this.feeds) f.stop();
     this.feeds = [];
     this.mt5Runner?.stop();
@@ -331,12 +422,17 @@ export class Hub {
 
   private applyBybitFields(fields: Partial<BybitTickerFields>, replaceNulls: boolean, now: number): void {
     const next: BybitTickerFields = { ...this.bybit };
+    // A snapshot with zero recognised fields (or an empty/sparse delta) is not
+    // a ticker observation; never let it refresh bybitUpdatedAt.
+    let touched = false;
     for (const key of Object.keys(fields) as (keyof BybitTickerFields)[]) {
       const v = fields[key];
       if (v === undefined) continue;
       if (v === null && !replaceNulls) continue;
       next[key] = v;
+      touched = true;
     }
+    if (!touched) return;
     this.bybit = next;
     this.bybitUpdatedAt = now;
     this.markDirty();
@@ -375,7 +471,9 @@ export class Hub {
     const now = Date.now();
     const twoSided = t.bid !== null && t.ask !== null && t.bid > 0 && t.ask >= t.bid;
     const mid = twoSided ? ((t.bid as number) + (t.ask as number)) / 2 : t.price;
-    this.spot = { mid, bid: t.bid, ask: t.ask, price: t.price, ts: now };
+    const ts = Math.min(now, t.ts ?? now);
+    if (this.spot && this.spot.ts > ts) return;
+    this.spot = { mid, bid: t.bid, ask: t.ask, price: t.price, ts };
     this.markDirty();
   }
 
@@ -383,7 +481,7 @@ export class Hub {
     const now = Date.now();
     let changed = false;
     for (const tr of trades) {
-      const tfs = this.candles.applyLiveTrade({ ts: tr.ts, price: tr.price, qty: tr.qty }, now);
+      const tfs = this.candles.applyLiveTrade(tr, now);
       if (tfs.length > 0) changed = true;
     }
     if (changed) this.markDirty();
@@ -400,51 +498,35 @@ export class Hub {
   /* Backfill                                                            */
   /* ------------------------------------------------------------------ */
 
-  private async backfillTf(tf: Timeframe): Promise<void> {
+  private onHistory(tf: Timeframe, hist: RestCandle[]): void {
     if (this.stopped) return;
-    this.backfillAttempts[tf]++;
-    const raw = await fetchCoinbaseCandles({
-      baseUrl: config.coinbaseRestUrl,
-      granularitySec: COINBASE_GRANULARITY[tf],
-      bars: CANDLE_LIMITS[tf],
-      nowMs: Date.now(),
-      logger: this.logger,
-    });
-    if (this.stopped) return;
-    const hist: RestCandle[] = raw ? parseCoinbaseRestCandles(raw) : [];
-    if (hist.length === 0) {
-      if (this.backfillAttempts[tf] < 3) {
-        const timer = setTimeout(
-          () => {
-            this.backfillTimers.delete(timer);
-            void this.backfillTf(tf);
-          },
-          10_000 * this.backfillAttempts[tf],
-        );
-        this.backfillTimers.add(timer);
-      } else {
-        this.logger.warn(`backfill ${tf}: giving up (live candles only, levels may stay incomplete)`);
-      }
-      return;
-    }
-    this.candles.applyBackfill(tf, hist, Date.now());
-    this.logger.info(`backfill ${tf}: ${hist.length} bars merged`);
+    const changed = this.candles.applyBackfill(tf, hist, Date.now());
+    this.logger.debug(`backfill ${tf}: ${hist.length} bars merged`);
     try {
-      this.hooks.onCandles?.({
-        tf,
-        candles: this.candles.getCandles(tf).slice(),
-        vwap: this.candles.getVwap(tf),
-      });
+      // Republish finalized closes even if REST matches the server: a coalesced
+      // coalesced patch may have skipped the last tick before a rollover.
+      // Revisions to the shared VWAP anchor also change other intraday charts.
+      for (const target of TIMEFRAMES) {
+        if (target !== tf && (!changed || tf !== "M5" || target === "D1")) continue;
+        if (this.candles.last(target)) this.hooks.onCandles?.(this.getCandlesMsg(target));
+      }
     } catch (err) {
       this.logger.warn(`candles hook error: ${errorMessage(err)}`);
     }
-    this.levels = this.computeLevels(Date.now());
+    this.refreshLevels(Date.now());
     this.markDirty();
   }
 
   /* ------------------------------------------------------------------ */
   /* Derived state                                                       */
   /* ------------------------------------------------------------------ */
+
+  private refreshLevels(now: number): void {
+    // Session/PD levels derive from Coinbase spot candles; only refresh while
+    // that feed is fresh so `levels.ts` never advances on stale inputs.
+    if (!this.health.isFresh("coinbase_spot", now)) return;
+    this.levels = this.computeLevels(now);
+  }
 
   private computeLevels(now: number): LevelSet {
     const lv = computeSessionLevels(this.candles.getCandles("M5"), this.candles.getCandles("D1"), now);
@@ -509,6 +591,16 @@ export class Hub {
         healthSource: "coinbase_spot",
         kind: "spot",
         ts: s.ts,
+      };
+    }
+    const backup = this.kraken.fresh(now).find(row => row.symbol === "BTC/USD");
+    if (backup) {
+      return {
+        price: (backup.bid + backup.ask) / 2,
+        source: "Kraken BTC/USD mid",
+        healthSource: "kraken",
+        kind: "kraken_fallback",
+        ts: backup.ts,
       };
     }
     const perp = this.buildPerp(now);
@@ -588,9 +680,9 @@ export class Hub {
   private buildOi(now: number): OiState | null {
     if (!this.health.isFresh("bybit", now)) return null;
     const latest = this.oiTracker.latest();
-    if (!latest || now - latest.ts > 60_000) return null;
+    if (!latest || now - latest.ts > FRESH.oiSampleMs || latest.ts > now + 5_000) return null;
     const price = this.bybit.markPrice ?? this.bybit.lastPrice;
-    const oiUsd = this.bybit.openInterestValue ?? (price !== null ? latest.oiBtc * price : 0);
+    const oiUsd = this.bybit.openInterestValue ?? (price !== null ? latest.oiBtc * price : null);
     return {
       source: "Bybit BTCUSDT open interest",
       healthSource: "bybit",
@@ -604,7 +696,10 @@ export class Hub {
 
   private buildDvol(now: number): DvolState | null {
     if (!this.health.isFresh("deribit", now) || !this.dvol) return null;
-    const expFresh = this.expiry !== null && now - this.expiry.ts <= 60_000;
+    // Deribit health is shared with the expiry channel; require the DVOL
+    // sample itself to be recent so expiry updates cannot keep a stale DVOL alive.
+    if (now - this.dvol.ts > FRESH.dvolMs || this.dvol.ts > now + 5_000) return null;
+    const expFresh = this.expiry !== null && now - this.expiry.ts <= 60_000 && this.expiry.ts <= now + 5_000;
     return {
       source: "Deribit DVOL (BTC, USD)",
       healthSource: "deribit",
@@ -614,14 +709,232 @@ export class Hub {
     };
   }
 
+  /* ------------------------------------------------------------------ */
+  /* CoinGlass-style derivatives analytics                               */
+  /* ------------------------------------------------------------------ */
+
+  private buildAggregateOi(now: number): AggregateOiState {
+    const price = this.buildPerp(now)?.mark ?? null;
+    const binanceFresh =
+      this.health.isFresh("binance_oi", now) &&
+      this.binanceOi !== null &&
+      now - this.binanceOi.ts <= ANALYTICS_FRESH.binanceOiMs &&
+      this.binanceOi.ts <= now + 5_000;
+    const bybitFresh =
+      this.health.isFresh("bybit", now) &&
+      this.bybit.openInterest !== null &&
+      now - this.bybitUpdatedAt <= FRESH.oiSampleMs &&
+      this.bybitUpdatedAt <= now + 5_000;
+    const okxFresh =
+      this.health.isFresh("okx", now) &&
+      this.okx !== null &&
+      now - this.okx.ts <= ANALYTICS_FRESH.okxMs &&
+      this.okx.ts <= now + 5_000;
+
+    const binanceBtc = binanceFresh && this.binanceOi ? this.binanceOi.oiBtc : null;
+    const binanceUsd = binanceBtc !== null && price !== null ? binanceBtc * price : null;
+    const bybitBtc = bybitFresh ? this.bybit.openInterest : null;
+    const bybitUsd = bybitFresh
+      ? (this.bybit.openInterestValue ?? (bybitBtc !== null && price !== null ? bybitBtc * price : null))
+      : null;
+    const okxBtc = okxFresh && this.okx ? this.okx.oiBtc : null;
+    const okxUsd = okxFresh && this.okx ? this.okx.oiUsd : null;
+
+    const venues: OiVenueState[] = [
+      {
+        venue: "Binance",
+        openInterestBtc: binanceBtc,
+        openInterestUsd: binanceUsd,
+        ts: binanceFresh && this.binanceOi ? this.binanceOi.ts : null,
+        fresh: binanceFresh,
+      },
+      {
+        venue: "Bybit",
+        openInterestBtc: bybitBtc,
+        openInterestUsd: bybitUsd,
+        ts: bybitFresh ? this.bybitUpdatedAt : null,
+        fresh: bybitFresh,
+      },
+      {
+        venue: "OKX",
+        openInterestBtc: okxBtc,
+        openInterestUsd: okxUsd,
+        ts: okxFresh && this.okx ? this.okx.ts : null,
+        fresh: okxFresh,
+      },
+    ];
+
+    // Totals are only emitted when every venue is fresh; never a partial sum.
+    const totalBtc = binanceBtc !== null && bybitBtc !== null && okxBtc !== null ? binanceBtc + bybitBtc + okxBtc : null;
+    const totalUsd =
+      totalBtc !== null && binanceUsd !== null && bybitUsd !== null && okxUsd !== null
+        ? binanceUsd + bybitUsd + okxUsd
+        : null;
+    const complete = totalBtc !== null;
+    return {
+      source: "Binance + Bybit + OKX perpetual OI",
+      ts: now,
+      complete,
+      totalBtc,
+      totalUsd,
+      venues,
+      windows: complete ? this.aggregateOiTracker.windows(now) : emptyOiWindows(),
+    };
+  }
+
+  private buildFundingOverview(now: number): FundingOverviewState {
+    const bm = this.binanceMark;
+    const binanceFresh =
+      this.health.isFresh("binance", now) &&
+      bm !== null &&
+      bm.mark.fundingRate !== null &&
+      now - bm.receivedAt <= FRESH.perpMs &&
+      bm.receivedAt <= now + 5_000;
+    const binanceRate = binanceFresh && bm && bm.mark.fundingRate !== null ? bm.mark.fundingRate * 100 : null;
+
+    const bybitFresh =
+      this.health.isFresh("bybit", now) &&
+      this.bybit.fundingRate !== null &&
+      now - this.bybitUpdatedAt <= 30_000 &&
+      this.bybitUpdatedAt <= now + 5_000;
+    const bybitRate = bybitFresh && this.bybit.fundingRate !== null ? this.bybit.fundingRate * 100 : null;
+
+    const okxFresh =
+      this.health.isFresh("okx", now) &&
+      this.okx !== null &&
+      now - this.okx.ts <= ANALYTICS_FRESH.okxMs &&
+      this.okx.ts <= now + 5_000;
+    const okxRate = okxFresh && this.okx ? this.okx.fundingPct : null;
+
+    const venues: FundingVenueState[] = [
+      {
+        venue: "Binance",
+        ratePct: binanceRate,
+        nextFundingTime: binanceFresh && bm ? bm.mark.nextFundingTime : null,
+        intervalHours: null,
+        ts: binanceFresh && bm ? bm.receivedAt : null,
+        fresh: binanceFresh,
+      },
+      {
+        venue: "Bybit",
+        ratePct: bybitRate,
+        nextFundingTime: bybitFresh ? this.bybit.nextFundingTime : null,
+        intervalHours: bybitFresh ? this.bybit.fundingIntervalHour : null,
+        ts: bybitFresh ? this.bybitUpdatedAt : null,
+        fresh: bybitFresh,
+      },
+      {
+        venue: "OKX",
+        ratePct: okxRate,
+        nextFundingTime: okxFresh && this.okx ? this.okx.nextFundingTime : null,
+        intervalHours: null,
+        ts: okxFresh && this.okx ? this.okx.ts : null,
+        fresh: okxFresh,
+      },
+    ];
+
+    const meanPct = binanceRate !== null && bybitRate !== null && okxRate !== null ? (binanceRate + bybitRate + okxRate) / 3 : null;
+    return {
+      ts: now,
+      complete: meanPct !== null,
+      meanPct,
+      venues,
+    };
+  }
+
+  private buildRatioRow(
+    key: LongShortRow["key"],
+    label: string,
+    venue: LongShortRow["venue"],
+    points: RatioPoint[] | null,
+    sourceFresh: boolean,
+    now: number,
+  ): LongShortRow {
+    const withheld: LongShortRow = {
+      key,
+      label,
+      venue,
+      longPct: null,
+      shortPct: null,
+      ratio: null,
+      ts: null,
+      fresh: false,
+      series: [],
+    };
+    if (!sourceFresh || !points || points.length === 0) return withheld;
+    const latest = points[points.length - 1];
+    if (!latest) return withheld;
+    // 5m bar timestamps can lag up to one bar plus clock skew; anything older
+    // than 30 minutes is withheld even if the HTTP poll itself succeeded.
+    if (now - latest.ts > ANALYTICS_FRESH.ratioBarMaxAgeMs || latest.ts > now + 5 * 60_000) return withheld;
+    return {
+      key,
+      label,
+      venue,
+      longPct: latest.primaryPct,
+      shortPct: latest.secondaryPct,
+      ratio: latest.ratio,
+      ts: latest.ts,
+      fresh: true,
+      series: points.slice(-24).map((p) => p.ratio),
+    };
+  }
+
+  private buildLongShort(now: number): LongShortState {
+    const bFresh =
+      this.health.isFresh("binance_stats", now) &&
+      this.binanceStats !== null &&
+      now - this.binanceStats.ts <= ANALYTICS_FRESH.binanceStatsMs &&
+      this.binanceStats.ts <= now + 5_000;
+    const b = bFresh && this.binanceStats ? this.binanceStats.snap : null;
+    const byFresh =
+      this.health.isFresh("bybit_ratio", now) &&
+      this.bybitAccounts !== null &&
+      now - this.bybitAccounts.ts <= ANALYTICS_FRESH.bybitRatioMs &&
+      this.bybitAccounts.ts <= now + 5_000;
+    const by = byFresh && this.bybitAccounts ? this.bybitAccounts.points : null;
+
+    return {
+      ts: now,
+      rows: [
+        this.buildRatioRow("binance_global_accounts", "Global accounts", "Binance", b?.globalAccounts ?? null, bFresh, now),
+        this.buildRatioRow("binance_top_accounts", "Top accounts", "Binance", b?.topAccounts ?? null, bFresh, now),
+        this.buildRatioRow("binance_top_positions", "Top positions", "Binance", b?.topPositions ?? null, bFresh, now),
+        this.buildRatioRow("binance_taker", "Taker buy / sell", "Binance", b?.taker ?? null, bFresh, now),
+        this.buildRatioRow("bybit_accounts", "Accounts", "Bybit", by, byFresh, now),
+      ],
+    };
+  }
+
+  private buildOptions(now: number): OptionsState | null {
+    if (!this.health.isFresh("deribit_options", now)) return null;
+    const o = this.options;
+    if (!o) return null;
+    if (now - o.ts > ANALYTICS_FRESH.optionsMs || o.ts > now + 5_000) return null;
+    return o;
+  }
+
+  private buildFearGreed(now: number): FearGreedState | null {
+    if (!this.health.isFresh("fear_greed", now)) return null;
+    const fg = this.fearGreed;
+    if (!fg) return null;
+    if (fg.ts > now + 86_400_000) return null;
+    return fg;
+  }
+
   private computeRegime(now: number): RegimeTag[] {
     const flow = this.buildFlow(now);
     const oi = this.buildOi(now);
     const funding = this.buildFunding(now);
     const basis = this.buildBasis(now);
+    // Price change comes from Coinbase spot candles; gate it on feed freshness
+    // so stale candles cannot produce regime tags.
+    const priceChangePct15m = this.health.isFresh("coinbase_spot", now)
+      ? priceChangePct(this.candles.getCandles("M1"), now, 15)
+      : null;
     return computeRegimeTags({
       now,
-      priceChangePct15m: priceChangePct(this.candles.getCandles("M1"), now, 15),
+      priceChangePct15m,
       oi,
       oiFresh: oi !== null,
       funding,
@@ -640,8 +953,13 @@ export class Hub {
     if (this.stopped) return;
     const now = Date.now();
     try {
-      this.levels = this.computeLevels(now);
+      this.refreshLevels(now);
       this.regimeTags = this.computeRegime(now);
+      const agg = this.buildAggregateOi(now);
+      if (agg.complete && agg.totalBtc !== null && now - this.lastAggregateOiSampleAt >= 8_000) {
+        this.aggregateOiTracker.record(now, agg.totalBtc);
+        this.lastAggregateOiSampleAt = now;
+      }
     } catch (err) {
       this.logger.warn(`tick error: ${errorMessage(err)}`);
     }
@@ -658,6 +976,9 @@ export class Hub {
       if (oi) this.db.insertSample("oi", now, oi.openInterestBtc);
       const funding = this.buildFunding(now);
       if (funding) this.db.insertSample("funding", now, funding.ratePct);
+      const agg = this.buildAggregateOi(now);
+      if (agg.complete && agg.totalBtc !== null) this.db.insertSample("oi_total", now, agg.totalBtc);
+      for (const m of METRICS) this.db.pruneSamples(m, now - HISTORY_RETENTION_MS);
     } catch (err) {
       this.logger.warn(`persist error: ${errorMessage(err)}`);
     }
@@ -686,6 +1007,7 @@ export class Hub {
     return {
       serverTime: now,
       symbol: "BTCUSD",
+      kraken: this.kraken.fresh(now),
       reference: ref,
       mt5Equivalent: this.buildMt5Equivalent(ref),
       perp: this.buildPerp(now),
@@ -695,8 +1017,13 @@ export class Hub {
       levels: this.levels,
       flow: this.buildFlow(now),
       oi: this.buildOi(now),
+      oiAggregate: this.buildAggregateOi(now),
       funding: this.buildFunding(now),
+      fundingOverview: this.buildFundingOverview(now),
+      longShort: this.buildLongShort(now),
       dvol: this.buildDvol(now),
+      options: this.buildOptions(now),
+      fearGreed: this.buildFearGreed(now),
       liquidations: this.liq.snapshot(now),
       book: this.getBook(now),
       regimeTags: this.regimeTags,
@@ -713,10 +1040,12 @@ export class Hub {
     for (const tf of TIMEFRAMES) {
       const last = this.candles.last(tf);
       if (last) lastCandles[tf] = { ...last };
-      lastVwap[tf] = lastDefined(this.candles.getVwap(tf));
+      // Never carry yesterday's value forward over a gap in today's session.
+      lastVwap[tf] = this.candles.getVwap(tf).at(-1) ?? null;
     }
-    return {
+    const patch: StatePatch = {
       serverTime: now,
+      kraken: this.kraken.fresh(now),
       reference: ref,
       mt5Equivalent: this.buildMt5Equivalent(ref),
       perp: this.buildPerp(now),
@@ -724,8 +1053,13 @@ export class Hub {
       levels: this.levels,
       flow: this.buildFlow(now),
       oi: this.buildOi(now),
+      oiAggregate: this.buildAggregateOi(now),
       funding: this.buildFunding(now),
+      fundingOverview: this.buildFundingOverview(now),
+      longShort: this.buildLongShort(now),
       dvol: this.buildDvol(now),
+      options: this.buildOptions(now),
+      fearGreed: this.buildFearGreed(now),
       liquidations: this.liq.snapshot(now),
       book: this.getBook(now),
       regimeTags: this.regimeTags,
@@ -733,9 +1067,13 @@ export class Hub {
       mt5: this.mt5,
       lastCandles,
       lastVwap,
-      settings: this.settings,
       settingsVersion: this.settingsVersion,
     };
+    if (this.settingsVersion !== this.lastPatchSettingsVersion) {
+      patch.settings = this.settings;
+      this.lastPatchSettingsVersion = this.settingsVersion;
+    }
+    return patch;
   }
 
   getCandlesMsg(tf: Timeframe): { tf: Timeframe; candles: Candle[]; vwap: (number | null)[] } {

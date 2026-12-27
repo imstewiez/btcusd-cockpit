@@ -108,8 +108,19 @@ export function calculatePositionSize(input: SizingInput): SizingResult {
   if (!Number.isFinite(stop) || stop <= 0) return invalid("Stop price must be greater than 0.");
   if (stopDistance < 1e-9) return invalid("Stop must differ from entry.");
   if (!Number.isFinite(takeProfit) || takeProfit < 0) return invalid("Take profit cannot be negative.");
-  if (!(tickSize > 0) || !(tickValue > 0)) return invalid("Tick size and tick value must be greater than 0.");
-  if (!(volumeStep > 0) || !(volumeMin > 0) || !(volumeMax > 0)) return invalid("Volume limits must be greater than 0.");
+  if (!Number.isFinite(tickSize) || tickSize <= 0 || !Number.isFinite(tickValue) || tickValue <= 0) {
+    return invalid("Tick size and tick value must be greater than 0.");
+  }
+  if (
+    !Number.isFinite(volumeStep) ||
+    volumeStep <= 0 ||
+    !Number.isFinite(volumeMin) ||
+    volumeMin <= 0 ||
+    !Number.isFinite(volumeMax) ||
+    volumeMax <= 0
+  ) {
+    return invalid("Volume limits must be greater than 0.");
+  }
   if (volumeMin > volumeMax) return invalid("Volume min cannot exceed volume max.");
   if (!Number.isFinite(leverage) || leverage <= 0) return invalid("Leverage must be greater than 0.");
 

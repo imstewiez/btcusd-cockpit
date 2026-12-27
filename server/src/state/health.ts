@@ -33,12 +33,22 @@ export class HealthRegistry {
     });
   }
 
-  /** Transport connected: mark ok without claiming any data has arrived yet. */
+  /**
+   * Transport connected. Event-driven sources are ok immediately (quiet
+   * periods are normal); streaming sources stay "connecting" until their
+   * first valid message arrives so an open socket with no data is never
+   * reported as fresh.
+   */
   setOpen(source: string): void {
     const e = this.entries.get(source);
     if (!e) return;
-    e.status = "ok";
-    e.detail = undefined;
+    if (e.staleAfterMs === null) {
+      e.status = "ok";
+      e.detail = undefined;
+    } else {
+      e.status = "connecting";
+      e.detail = "Connected, awaiting first data";
+    }
   }
 
   beat(source: string, opts: { receivedAt?: number; latencyMs?: number | null } = {}): void {
@@ -72,7 +82,10 @@ export class HealthRegistry {
   }
 
   private effectiveStatus(e: Entry, now: number): { status: FeedStatus; detail?: string } {
-    if (e.status === "ok" && e.staleAfterMs !== null && e.lastMessageAt !== null) {
+    if (e.status === "ok" && e.staleAfterMs !== null) {
+      if (e.lastMessageAt === null) {
+        return { status: "stale", detail: "No valid data received yet" };
+      }
       const age = now - e.lastMessageAt;
       if (age > e.staleAfterMs) {
         return { status: "stale", detail: `No data for ${(age / 1000).toFixed(1)}s` };
